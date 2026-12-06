@@ -91,12 +91,16 @@ class BudgetItem {
     this.sortOrder = 0,
     this.ruleId,
     this.percentOfIncome,
+    this.dueDay,
   });
 
   final int id;
   final int periodId;
   final String name;
   final ItemKind kind;
+
+  /// Día del mes en que vence el pago (1–31); `null` = sin fecha límite.
+  final int? dueDay;
 
   /// Si no es nulo, [plannedAmount] se recalcula como este % de los ingresos del mes.
   final double? percentOfIncome;

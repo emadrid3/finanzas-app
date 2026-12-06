@@ -22,6 +22,7 @@ class DriftPlanningRepository implements PlanningRepository {
         accountId: r.accountId,
         active: r.active,
         percentOfIncome: r.percentOfIncome,
+        dueDay: r.dueDay,
       );
 
   static RecurringRulesCompanion _companion(RecurringRule r) => RecurringRulesCompanion(
@@ -36,6 +37,7 @@ class DriftPlanningRepository implements PlanningRepository {
         accountId: Value(r.accountId),
         active: Value(r.active),
         percentOfIncome: Value(r.percentOfIncome),
+        dueDay: Value(r.dueDay),
       );
 
   SimpleSelectStatement<$RecurringRulesTable, RecurringRuleRow> get _query =>

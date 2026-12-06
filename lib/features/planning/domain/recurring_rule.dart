@@ -47,7 +47,11 @@ class RecurringRule {
     this.accountId,
     this.active = true,
     this.percentOfIncome,
+    this.dueDay,
   });
+
+  /// Día del mes en que vence el pago; `null` = sin fecha límite.
+  final int? dueDay;
 
   final int id;
   final RuleTarget target;

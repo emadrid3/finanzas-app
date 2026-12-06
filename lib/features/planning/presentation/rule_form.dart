@@ -38,6 +38,7 @@ class _RuleFormState extends ConsumerState<_RuleForm> {
   late int? _account = widget.rule?.accountId;
   late bool _active = widget.rule?.active ?? true;
   late bool _usePercent = widget.rule?.percentOfIncome != null;
+  late int? _dueDay = widget.rule?.dueDay;
   late final _percent = TextEditingController(
       text: (widget.rule?.percentOfIncome ?? tithePercent).toString().replaceAll(RegExp(r'\.0$'), ''));
 
@@ -76,6 +77,7 @@ class _RuleFormState extends ConsumerState<_RuleForm> {
           installmentTotal: tot,
           accountId: _account,
           active: _active,
+          dueDay: _target.isIncome || _target == RuleTarget.envelope ? null : _dueDay,
         ));
     if (mounted) Navigator.pop(context);
   }
@@ -172,6 +174,10 @@ class _RuleFormState extends ConsumerState<_RuleForm> {
         ],
         const SizedBox(height: 12),
         AccountDropdown(accounts: accounts, value: _account, onChanged: (v) => setState(() => _account = v)),
+        if (!_target.isIncome && _target != RuleTarget.envelope) ...[
+          const SizedBox(height: 12),
+          DueDayDropdown(value: _dueDay, onChanged: (v) => setState(() => _dueDay = v)),
+        ],
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Activa'),

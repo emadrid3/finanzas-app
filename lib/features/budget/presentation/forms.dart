@@ -158,6 +158,7 @@ class _ItemFormState extends ConsumerState<_ItemForm> {
   late int? _account = widget.item?.accountId;
   late bool _paid = widget.item?.isPaid ?? false;
   late bool _usePercent = widget.item?.isPercentOfIncome ?? false;
+  late int? _dueDay = widget.item?.dueDay;
   late final _percent = TextEditingController(
       text: (widget.item?.percentOfIncome ?? tithePercent).toString().replaceAll(RegExp(r'\.0$'), ''));
 
@@ -194,6 +195,7 @@ class _ItemFormState extends ConsumerState<_ItemForm> {
           countsInTotal: i?.countsInTotal ?? true,
           sortOrder: i?.sortOrder ?? 999,
           ruleId: i?.ruleId,
+          dueDay: _kind == ItemKind.envelope ? null : _dueDay,
         ));
     if (mounted) Navigator.pop(context);
   }
@@ -260,6 +262,8 @@ class _ItemFormState extends ConsumerState<_ItemForm> {
           onChanged: (v) => setState(() => _account = v),
         ),
         if (!isEnvelope) ...[
+          const SizedBox(height: 12),
+          DueDayDropdown(value: _dueDay, onChanged: (v) => setState(() => _dueDay = v)),
           const SizedBox(height: 12),
           Row(children: [
             Expanded(
@@ -494,6 +498,7 @@ class _EnvelopeBudgetFormState extends ConsumerState<_EnvelopeBudgetForm> {
           sortOrder: e.sortOrder,
           ruleId: e.ruleId,
           percentOfIncome: e.percentOfIncome,
+          dueDay: e.dueDay,
         ));
     if (mounted) Navigator.pop(context);
   }

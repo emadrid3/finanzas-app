@@ -211,6 +211,7 @@ class _StartMonthPageState extends ConsumerState<StartMonthPage> {
                     '${formatPercent(_lines![i].percentOfIncome!)} de los ingresos',
                   if (_lines![i].installmentTotal != null)
                     'Cuota ${_lines![i].installmentCurrent}/${_lines![i].installmentTotal}',
+                  if (_lines![i].dueDay != null) 'Paga el día ${_lines![i].dueDay}',
                   if (_lines![i].ruleId != null) 'Programado',
                 ].join(' · ')),
                 secondary: TextButton(

@@ -79,6 +79,9 @@ class BudgetItems extends Table {
   /// Si no es nulo, el valor se calcula como este % del total de ingresos del mes
   /// (ej. Diezmo = 10). Añadida en el esquema v2.
   RealColumn get percentOfIncome => real().nullable()();
+
+  /// Día del mes en que vence el pago (1–31); `null` = sin fecha límite. Esquema v3.
+  IntColumn get dueDay => integer().nullable()();
   IntColumn get ruleId => integer().nullable().references(
     RecurringRules,
     #id,
@@ -137,6 +140,9 @@ class RecurringRules extends Table {
 
   /// Ver [BudgetItems.percentOfIncome]. Esquema v2.
   RealColumn get percentOfIncome => real().nullable()();
+
+  /// Ver [BudgetItems.dueDay]. Esquema v3.
+  IntColumn get dueDay => integer().nullable()();
 }
 
 @DataClassName('SettingRow')
@@ -164,7 +170,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -174,6 +180,10 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(budgetItems, budgetItems.percentOfIncome);
         await m.addColumn(recurringRules, recurringRules.percentOfIncome);
         await migrateTitheToPercent();
+      }
+      if (from < 3) {
+        await m.addColumn(budgetItems, budgetItems.dueDay);
+        await m.addColumn(recurringRules, recurringRules.dueDay);
       }
     },
     beforeOpen: (details) async {

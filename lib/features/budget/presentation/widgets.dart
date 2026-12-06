@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/common.dart';
 import '../../accounts/domain/account.dart';
+import '../domain/due_date.dart';
 import '../domain/entities.dart';
 import '../domain/income_percentage.dart';
 import '../domain/period_summary.dart';
@@ -14,9 +16,12 @@ import 'forms.dart';
 
 /// Tiles principales: Ingresos, Comprometido, Disponible (+ barra de compromiso).
 class PeriodOverview extends StatelessWidget {
-  const PeriodOverview({super.key, required this.summary});
+  const PeriodOverview({super.key, required this.summary, this.detail});
 
   final PeriodSummary summary;
+
+  /// Si se da (mes en curso o planeado), muestra los próximos pagos.
+  final PeriodDetail? detail;
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +53,10 @@ class PeriodOverview extends StatelessWidget {
         if (summary.payableCount > 0) ...[
           const SizedBox(height: 12),
           PendingPaymentsCard(summary: summary),
+        ],
+        if (detail != null && detail!.period.isEditable) ...[
+          const SizedBox(height: 12),
+          UpcomingPaymentsCard(detail: detail!),
         ],
         const SizedBox(height: 12),
         Row(children: [
@@ -208,22 +217,56 @@ class EnvelopeTile extends ConsumerWidget {
 
 /// Fila de un rubro (fijo, otro, ahorro) con check de pagado.
 class ItemRow extends ConsumerWidget {
-  const ItemRow({super.key, required this.item, required this.editable, this.accounts = const []});
+  const ItemRow({super.key, required this.item, required this.editable, this.accounts = const [], this.period});
 
   final BudgetItem item;
   final bool editable;
   final List<Account> accounts;
 
+  /// Para calcular el vencimiento (no se muestra en meses cerrados).
+  final Period? period;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final subtitle = [
+    final p = period;
+    final due = p == null || p.status == PeriodStatus.closed ? null : DueInfo.of(item, p, todayOf(ref));
+    final details = [
       if (item.isPercentOfIncome) '${formatPercent(item.percentOfIncome!)} de los ingresos',
       if (item.installmentLabel != null) 'Cuota ${item.installmentLabel}',
       if (item.accountId != null) accounts.displayName(item.accountId),
       if (!item.countsInTotal) 'No sumado en el Excel',
       if (item.ruleId != null) 'Programado',
     ].join(' · ');
+    final Widget? subtitle;
+    if (due == null) {
+      subtitle = details.isEmpty ? null : Text(details);
+    } else {
+      final urgent = due.isUrgent;
+      final color = urgent ? scheme.error : null;
+      subtitle = Text.rich(TextSpan(children: [
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Icon(
+              due.state == DueState.paid
+                  ? Icons.event_available
+                  : urgent
+                      ? Icons.error_outline
+                      : Icons.event_outlined,
+              size: 14,
+              color: color ?? scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        TextSpan(
+          text: due.label,
+          style: TextStyle(color: color, fontWeight: urgent ? FontWeight.w600 : null),
+        ),
+        if (details.isNotEmpty) TextSpan(text: ' · $details'),
+      ]));
+    }
     return ListTile(
       dense: true,
       leading: Checkbox(
@@ -237,8 +280,11 @@ class ItemRow extends ConsumerWidget {
           color: item.isPaid ? scheme.onSurfaceVariant : null,
         ),
       ),
-      subtitle: subtitle.isEmpty ? null : Text(subtitle),
-      trailing: MoneyText(item.plannedAmount, style: Theme.of(context).textTheme.bodyLarge),
+      subtitle: subtitle,
+      trailing: MoneyText(
+        item.plannedAmount,
+        style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: due?.isUrgent ?? false ? scheme.error : null),
+      ),
       onTap: editable ? () => editItem(context, ref, periodId: item.periodId, item: item) : null,
     );
   }
@@ -342,6 +388,91 @@ class FortnightSection extends ConsumerWidget {
               ),
             ),
           ]),
+        ]),
+      ),
+    );
+  }
+}
+
+/// "Próximos pagos": gastos pendientes con fecha, contados desde hoy (reloj del
+/// dispositivo). En rojo los que vencen en menos de 3 días o ya vencieron.
+class UpcomingPaymentsCard extends ConsumerWidget {
+  const UpcomingPaymentsCard({super.key, required this.detail});
+
+  final PeriodDetail detail;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = todayOf(ref);
+    final due = upcomingPayments(detail, today);
+    final pending = detail.items.where((i) => i.kind != ItemKind.envelope && i.countsInTotal && !i.isPaid);
+    final undated = pending.where((i) => i.dueDay == null).length;
+    if (pending.isEmpty) return const SizedBox.shrink();
+
+    final scheme = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    final urgent = due.where((d) => d.isUrgent).toList();
+    final todayLabel = DateFormat("EEEE d 'de' MMMM", 'es').format(today);
+
+    return Card(
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: urgent.isEmpty ? BorderSide(color: scheme.outlineVariant) : BorderSide(color: scheme.error, width: 1.5),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.event_note_outlined, size: 18, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Expanded(child: Text('Próximos pagos', style: t.titleSmall)),
+            Text('Hoy: ${todayLabel[0].toUpperCase()}${todayLabel.substring(1)}', style: t.labelMedium),
+          ]),
+          if (urgent.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              [
+                if (urgent.any((d) => d.state == DueState.overdue))
+                  '${urgent.where((d) => d.state == DueState.overdue).length} vencido(s)',
+                if (urgent.any((d) => d.state == DueState.soon))
+                  '${urgent.where((d) => d.state == DueState.soon).length} vence(n) en menos de $urgentDays días',
+              ].join(' · '),
+              style: t.bodyMedium?.copyWith(color: scheme.error, fontWeight: FontWeight.w600),
+            ),
+          ],
+          if (due.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Ponle fecha de pago a tus gastos (tócalos para editarlos) y aquí verás cuáles vencen pronto.',
+                style: t.bodySmall,
+              ),
+            )
+          else
+            for (final d in due)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Checkbox(
+                  value: false,
+                  onChanged: (_) => ref.read(budgetRepositoryProvider).setItemPaid(d.item.id, true),
+                ),
+                title: Text(d.item.name),
+                subtitle: Text(
+                  '${d.relativeLabel} · ${d.dateLabel}',
+                  style: d.isUrgent ? TextStyle(color: scheme.error, fontWeight: FontWeight.w600) : null,
+                ),
+                trailing: MoneyText(
+                  d.item.plannedAmount,
+                  style: t.bodyLarge?.copyWith(color: d.isUrgent ? scheme.error : null),
+                ),
+              ),
+          if (undated > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('$undated pendiente(s) sin fecha límite', style: t.bodySmall),
+            ),
         ]),
       ),
     );

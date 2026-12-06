@@ -70,7 +70,7 @@ class PeriodContent extends ConsumerWidget {
         child: items.isEmpty
             ? EmptyHint(emptyText)
             : Column(children: [
-                for (final i in items) ItemRow(item: i, editable: editable, accounts: accounts),
+                for (final i in items) ItemRow(item: i, editable: editable, accounts: accounts, period: p),
                 const SizedBox(height: 8),
               ]),
       );
@@ -80,7 +80,7 @@ class PeriodContent extends ConsumerWidget {
       ?header,
       _StatusBanner(period: p),
       const SizedBox(height: 12),
-      PeriodOverview(summary: summary),
+      PeriodOverview(summary: summary, detail: detail),
       SectionCard(
         title: 'Ingresos',
         subtitle: 'Total ${formatMoney(summary.income)}',

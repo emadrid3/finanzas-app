@@ -14,7 +14,11 @@ class DraftLine {
     this.ruleId,
     this.include = true,
     this.percentOfIncome,
+    this.dueDay,
   });
+
+  /// Día de pago (1–31) o `null` = sin fecha límite.
+  final int? dueDay;
 
   final String name;
   final int amount;
@@ -46,6 +50,7 @@ class DraftLine {
         installmentTotal: installmentTotal,
         ruleId: ruleId,
         include: include ?? this.include,
+        dueDay: dueDay,
       );
 }
 

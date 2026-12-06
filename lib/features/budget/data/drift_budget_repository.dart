@@ -49,6 +49,7 @@ class DriftBudgetRepository implements BudgetRepository {
         sortOrder: r.sortOrder,
         ruleId: r.ruleId,
         percentOfIncome: r.percentOfIncome,
+        dueDay: r.dueDay,
       );
 
   static Movement _movement(MovementRow r) => Movement(
@@ -233,6 +234,7 @@ class DriftBudgetRepository implements BudgetRepository {
       sortOrder: Value(i.sortOrder),
       ruleId: Value(i.ruleId),
       percentOfIncome: Value(i.percentOfIncome),
+      dueDay: Value(i.dueDay),
     );
     await _db.transaction(() async {
       if (i.id == 0) {
@@ -339,6 +341,7 @@ class DriftBudgetRepository implements BudgetRepository {
                 sortOrder: Value(order++),
                 ruleId: Value(l.ruleId),
                 percentOfIncome: Value(l.percentOfIncome),
+                dueDay: Value(l.dueDay),
               ),
             );
           }

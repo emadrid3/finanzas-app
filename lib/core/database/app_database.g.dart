@@ -1033,6 +1033,15 @@ class $RecurringRulesTable extends RecurringRules
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _dueDayMeta = const VerificationMeta('dueDay');
+  @override
+  late final GeneratedColumn<int> dueDay = GeneratedColumn<int>(
+    'due_day',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1047,6 +1056,7 @@ class $RecurringRulesTable extends RecurringRules
     accountId,
     active,
     percentOfIncome,
+    dueDay,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1151,6 +1161,12 @@ class $RecurringRulesTable extends RecurringRules
         ),
       );
     }
+    if (data.containsKey('due_day')) {
+      context.handle(
+        _dueDayMeta,
+        dueDay.isAcceptableOrUnknown(data['due_day']!, _dueDayMeta),
+      );
+    }
     return context;
   }
 
@@ -1208,6 +1224,10 @@ class $RecurringRulesTable extends RecurringRules
         DriftSqlType.double,
         data['${effectivePrefix}percent_of_income'],
       ),
+      dueDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}due_day'],
+      ),
     );
   }
 
@@ -1233,6 +1253,9 @@ class RecurringRuleRow extends DataClass
 
   /// Ver [BudgetItems.percentOfIncome]. Esquema v2.
   final double? percentOfIncome;
+
+  /// Ver [BudgetItems.dueDay]. Esquema v3.
+  final int? dueDay;
   const RecurringRuleRow({
     required this.id,
     required this.target,
@@ -1246,6 +1269,7 @@ class RecurringRuleRow extends DataClass
     this.accountId,
     required this.active,
     this.percentOfIncome,
+    this.dueDay,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1271,6 +1295,9 @@ class RecurringRuleRow extends DataClass
     map['active'] = Variable<bool>(active);
     if (!nullToAbsent || percentOfIncome != null) {
       map['percent_of_income'] = Variable<double>(percentOfIncome);
+    }
+    if (!nullToAbsent || dueDay != null) {
+      map['due_day'] = Variable<int>(dueDay);
     }
     return map;
   }
@@ -1299,6 +1326,9 @@ class RecurringRuleRow extends DataClass
       percentOfIncome: percentOfIncome == null && nullToAbsent
           ? const Value.absent()
           : Value(percentOfIncome),
+      dueDay: dueDay == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dueDay),
     );
   }
 
@@ -1320,6 +1350,7 @@ class RecurringRuleRow extends DataClass
       accountId: serializer.fromJson<int?>(json['accountId']),
       active: serializer.fromJson<bool>(json['active']),
       percentOfIncome: serializer.fromJson<double?>(json['percentOfIncome']),
+      dueDay: serializer.fromJson<int?>(json['dueDay']),
     );
   }
   @override
@@ -1338,6 +1369,7 @@ class RecurringRuleRow extends DataClass
       'accountId': serializer.toJson<int?>(accountId),
       'active': serializer.toJson<bool>(active),
       'percentOfIncome': serializer.toJson<double?>(percentOfIncome),
+      'dueDay': serializer.toJson<int?>(dueDay),
     };
   }
 
@@ -1354,6 +1386,7 @@ class RecurringRuleRow extends DataClass
     Value<int?> accountId = const Value.absent(),
     bool? active,
     Value<double?> percentOfIncome = const Value.absent(),
+    Value<int?> dueDay = const Value.absent(),
   }) => RecurringRuleRow(
     id: id ?? this.id,
     target: target ?? this.target,
@@ -1375,6 +1408,7 @@ class RecurringRuleRow extends DataClass
     percentOfIncome: percentOfIncome.present
         ? percentOfIncome.value
         : this.percentOfIncome,
+    dueDay: dueDay.present ? dueDay.value : this.dueDay,
   );
   RecurringRuleRow copyWithCompanion(RecurringRulesCompanion data) {
     return RecurringRuleRow(
@@ -1400,6 +1434,7 @@ class RecurringRuleRow extends DataClass
       percentOfIncome: data.percentOfIncome.present
           ? data.percentOfIncome.value
           : this.percentOfIncome,
+      dueDay: data.dueDay.present ? data.dueDay.value : this.dueDay,
     );
   }
 
@@ -1417,7 +1452,8 @@ class RecurringRuleRow extends DataClass
           ..write('installmentTotal: $installmentTotal, ')
           ..write('accountId: $accountId, ')
           ..write('active: $active, ')
-          ..write('percentOfIncome: $percentOfIncome')
+          ..write('percentOfIncome: $percentOfIncome, ')
+          ..write('dueDay: $dueDay')
           ..write(')'))
         .toString();
   }
@@ -1436,6 +1472,7 @@ class RecurringRuleRow extends DataClass
     accountId,
     active,
     percentOfIncome,
+    dueDay,
   );
   @override
   bool operator ==(Object other) =>
@@ -1452,7 +1489,8 @@ class RecurringRuleRow extends DataClass
           other.installmentTotal == this.installmentTotal &&
           other.accountId == this.accountId &&
           other.active == this.active &&
-          other.percentOfIncome == this.percentOfIncome);
+          other.percentOfIncome == this.percentOfIncome &&
+          other.dueDay == this.dueDay);
 }
 
 class RecurringRulesCompanion extends UpdateCompanion<RecurringRuleRow> {
@@ -1468,6 +1506,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRuleRow> {
   final Value<int?> accountId;
   final Value<bool> active;
   final Value<double?> percentOfIncome;
+  final Value<int?> dueDay;
   const RecurringRulesCompanion({
     this.id = const Value.absent(),
     this.target = const Value.absent(),
@@ -1481,6 +1520,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRuleRow> {
     this.accountId = const Value.absent(),
     this.active = const Value.absent(),
     this.percentOfIncome = const Value.absent(),
+    this.dueDay = const Value.absent(),
   });
   RecurringRulesCompanion.insert({
     this.id = const Value.absent(),
@@ -1495,6 +1535,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRuleRow> {
     this.accountId = const Value.absent(),
     this.active = const Value.absent(),
     this.percentOfIncome = const Value.absent(),
+    this.dueDay = const Value.absent(),
   }) : target = Value(target),
        name = Value(name),
        amount = Value(amount),
@@ -1513,6 +1554,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRuleRow> {
     Expression<int>? accountId,
     Expression<bool>? active,
     Expression<double>? percentOfIncome,
+    Expression<int>? dueDay,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1527,6 +1569,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRuleRow> {
       if (accountId != null) 'account_id': accountId,
       if (active != null) 'active': active,
       if (percentOfIncome != null) 'percent_of_income': percentOfIncome,
+      if (dueDay != null) 'due_day': dueDay,
     });
   }
 
@@ -1543,6 +1586,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRuleRow> {
     Value<int?>? accountId,
     Value<bool>? active,
     Value<double?>? percentOfIncome,
+    Value<int?>? dueDay,
   }) {
     return RecurringRulesCompanion(
       id: id ?? this.id,
@@ -1557,6 +1601,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRuleRow> {
       accountId: accountId ?? this.accountId,
       active: active ?? this.active,
       percentOfIncome: percentOfIncome ?? this.percentOfIncome,
+      dueDay: dueDay ?? this.dueDay,
     );
   }
 
@@ -1599,6 +1644,9 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRuleRow> {
     if (percentOfIncome.present) {
       map['percent_of_income'] = Variable<double>(percentOfIncome.value);
     }
+    if (dueDay.present) {
+      map['due_day'] = Variable<int>(dueDay.value);
+    }
     return map;
   }
 
@@ -1616,7 +1664,8 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRuleRow> {
           ..write('installmentTotal: $installmentTotal, ')
           ..write('accountId: $accountId, ')
           ..write('active: $active, ')
-          ..write('percentOfIncome: $percentOfIncome')
+          ..write('percentOfIncome: $percentOfIncome, ')
+          ..write('dueDay: $dueDay')
           ..write(')'))
         .toString();
   }
@@ -2227,6 +2276,15 @@ class $BudgetItemsTable extends BudgetItems
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _dueDayMeta = const VerificationMeta('dueDay');
+  @override
+  late final GeneratedColumn<int> dueDay = GeneratedColumn<int>(
+    'due_day',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _ruleIdMeta = const VerificationMeta('ruleId');
   @override
   late final GeneratedColumn<int> ruleId = GeneratedColumn<int>(
@@ -2253,6 +2311,7 @@ class $BudgetItemsTable extends BudgetItems
     countsInTotal,
     sortOrder,
     percentOfIncome,
+    dueDay,
     ruleId,
   ];
   @override
@@ -2359,6 +2418,12 @@ class $BudgetItemsTable extends BudgetItems
         ),
       );
     }
+    if (data.containsKey('due_day')) {
+      context.handle(
+        _dueDayMeta,
+        dueDay.isAcceptableOrUnknown(data['due_day']!, _dueDayMeta),
+      );
+    }
     if (data.containsKey('rule_id')) {
       context.handle(
         _ruleIdMeta,
@@ -2422,6 +2487,10 @@ class $BudgetItemsTable extends BudgetItems
         DriftSqlType.double,
         data['${effectivePrefix}percent_of_income'],
       ),
+      dueDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}due_day'],
+      ),
       ruleId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}rule_id'],
@@ -2451,6 +2520,9 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
   /// Si no es nulo, el valor se calcula como este % del total de ingresos del mes
   /// (ej. Diezmo = 10). Añadida en el esquema v2.
   final double? percentOfIncome;
+
+  /// Día del mes en que vence el pago (1–31); `null` = sin fecha límite. Esquema v3.
+  final int? dueDay;
   final int? ruleId;
   const BudgetItemRow({
     required this.id,
@@ -2465,6 +2537,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
     required this.countsInTotal,
     required this.sortOrder,
     this.percentOfIncome,
+    this.dueDay,
     this.ruleId,
   });
   @override
@@ -2489,6 +2562,9 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
     map['sort_order'] = Variable<int>(sortOrder);
     if (!nullToAbsent || percentOfIncome != null) {
       map['percent_of_income'] = Variable<double>(percentOfIncome);
+    }
+    if (!nullToAbsent || dueDay != null) {
+      map['due_day'] = Variable<int>(dueDay);
     }
     if (!nullToAbsent || ruleId != null) {
       map['rule_id'] = Variable<int>(ruleId);
@@ -2518,6 +2594,9 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
       percentOfIncome: percentOfIncome == null && nullToAbsent
           ? const Value.absent()
           : Value(percentOfIncome),
+      dueDay: dueDay == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dueDay),
       ruleId: ruleId == null && nullToAbsent
           ? const Value.absent()
           : Value(ruleId),
@@ -2542,6 +2621,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
       countsInTotal: serializer.fromJson<bool>(json['countsInTotal']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       percentOfIncome: serializer.fromJson<double?>(json['percentOfIncome']),
+      dueDay: serializer.fromJson<int?>(json['dueDay']),
       ruleId: serializer.fromJson<int?>(json['ruleId']),
     );
   }
@@ -2561,6 +2641,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
       'countsInTotal': serializer.toJson<bool>(countsInTotal),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'percentOfIncome': serializer.toJson<double?>(percentOfIncome),
+      'dueDay': serializer.toJson<int?>(dueDay),
       'ruleId': serializer.toJson<int?>(ruleId),
     };
   }
@@ -2578,6 +2659,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
     bool? countsInTotal,
     int? sortOrder,
     Value<double?> percentOfIncome = const Value.absent(),
+    Value<int?> dueDay = const Value.absent(),
     Value<int?> ruleId = const Value.absent(),
   }) => BudgetItemRow(
     id: id ?? this.id,
@@ -2598,6 +2680,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
     percentOfIncome: percentOfIncome.present
         ? percentOfIncome.value
         : this.percentOfIncome,
+    dueDay: dueDay.present ? dueDay.value : this.dueDay,
     ruleId: ruleId.present ? ruleId.value : this.ruleId,
   );
   BudgetItemRow copyWithCompanion(BudgetItemsCompanion data) {
@@ -2624,6 +2707,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
       percentOfIncome: data.percentOfIncome.present
           ? data.percentOfIncome.value
           : this.percentOfIncome,
+      dueDay: data.dueDay.present ? data.dueDay.value : this.dueDay,
       ruleId: data.ruleId.present ? data.ruleId.value : this.ruleId,
     );
   }
@@ -2643,6 +2727,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
           ..write('countsInTotal: $countsInTotal, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('percentOfIncome: $percentOfIncome, ')
+          ..write('dueDay: $dueDay, ')
           ..write('ruleId: $ruleId')
           ..write(')'))
         .toString();
@@ -2662,6 +2747,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
     countsInTotal,
     sortOrder,
     percentOfIncome,
+    dueDay,
     ruleId,
   );
   @override
@@ -2680,6 +2766,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
           other.countsInTotal == this.countsInTotal &&
           other.sortOrder == this.sortOrder &&
           other.percentOfIncome == this.percentOfIncome &&
+          other.dueDay == this.dueDay &&
           other.ruleId == this.ruleId);
 }
 
@@ -2696,6 +2783,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
   final Value<bool> countsInTotal;
   final Value<int> sortOrder;
   final Value<double?> percentOfIncome;
+  final Value<int?> dueDay;
   final Value<int?> ruleId;
   const BudgetItemsCompanion({
     this.id = const Value.absent(),
@@ -2710,6 +2798,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
     this.countsInTotal = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.percentOfIncome = const Value.absent(),
+    this.dueDay = const Value.absent(),
     this.ruleId = const Value.absent(),
   });
   BudgetItemsCompanion.insert({
@@ -2725,6 +2814,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
     this.countsInTotal = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.percentOfIncome = const Value.absent(),
+    this.dueDay = const Value.absent(),
     this.ruleId = const Value.absent(),
   }) : periodId = Value(periodId),
        name = Value(name),
@@ -2743,6 +2833,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
     Expression<bool>? countsInTotal,
     Expression<int>? sortOrder,
     Expression<double>? percentOfIncome,
+    Expression<int>? dueDay,
     Expression<int>? ruleId,
   }) {
     return RawValuesInsertable({
@@ -2758,6 +2849,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
       if (countsInTotal != null) 'counts_in_total': countsInTotal,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (percentOfIncome != null) 'percent_of_income': percentOfIncome,
+      if (dueDay != null) 'due_day': dueDay,
       if (ruleId != null) 'rule_id': ruleId,
     });
   }
@@ -2775,6 +2867,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
     Value<bool>? countsInTotal,
     Value<int>? sortOrder,
     Value<double?>? percentOfIncome,
+    Value<int?>? dueDay,
     Value<int?>? ruleId,
   }) {
     return BudgetItemsCompanion(
@@ -2790,6 +2883,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
       countsInTotal: countsInTotal ?? this.countsInTotal,
       sortOrder: sortOrder ?? this.sortOrder,
       percentOfIncome: percentOfIncome ?? this.percentOfIncome,
+      dueDay: dueDay ?? this.dueDay,
       ruleId: ruleId ?? this.ruleId,
     );
   }
@@ -2833,6 +2927,9 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
     if (percentOfIncome.present) {
       map['percent_of_income'] = Variable<double>(percentOfIncome.value);
     }
+    if (dueDay.present) {
+      map['due_day'] = Variable<int>(dueDay.value);
+    }
     if (ruleId.present) {
       map['rule_id'] = Variable<int>(ruleId.value);
     }
@@ -2854,6 +2951,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
           ..write('countsInTotal: $countsInTotal, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('percentOfIncome: $percentOfIncome, ')
+          ..write('dueDay: $dueDay, ')
           ..write('ruleId: $ruleId')
           ..write(')'))
         .toString();
@@ -5344,6 +5442,7 @@ typedef $$RecurringRulesTableCreateCompanionBuilder =
       Value<int?> accountId,
       Value<bool> active,
       Value<double?> percentOfIncome,
+      Value<int?> dueDay,
     });
 typedef $$RecurringRulesTableUpdateCompanionBuilder =
     RecurringRulesCompanion Function({
@@ -5359,6 +5458,7 @@ typedef $$RecurringRulesTableUpdateCompanionBuilder =
       Value<int?> accountId,
       Value<bool> active,
       Value<double?> percentOfIncome,
+      Value<int?> dueDay,
     });
 
 final class $$RecurringRulesTableReferences
@@ -5486,6 +5586,11 @@ class $$RecurringRulesTableFilterComposer
 
   ColumnFilters<double> get percentOfIncome => $composableBuilder(
     column: $table.percentOfIncome,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get dueDay => $composableBuilder(
+    column: $table.dueDay,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5627,6 +5732,11 @@ class $$RecurringRulesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get dueDay => $composableBuilder(
+    column: $table.dueDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$AccountsTableOrderingComposer get accountId {
     final $$AccountsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5702,6 +5812,9 @@ class $$RecurringRulesTableAnnotationComposer
     column: $table.percentOfIncome,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get dueDay =>
+      $composableBuilder(column: $table.dueDay, builder: (column) => column);
 
   $$AccountsTableAnnotationComposer get accountId {
     final $$AccountsTableAnnotationComposer composer = $composerBuilder(
@@ -5823,6 +5936,7 @@ class $$RecurringRulesTableTableManager
                 Value<int?> accountId = const Value.absent(),
                 Value<bool> active = const Value.absent(),
                 Value<double?> percentOfIncome = const Value.absent(),
+                Value<int?> dueDay = const Value.absent(),
               }) => RecurringRulesCompanion(
                 id: id,
                 target: target,
@@ -5836,6 +5950,7 @@ class $$RecurringRulesTableTableManager
                 accountId: accountId,
                 active: active,
                 percentOfIncome: percentOfIncome,
+                dueDay: dueDay,
               ),
           createCompanionCallback:
               ({
@@ -5851,6 +5966,7 @@ class $$RecurringRulesTableTableManager
                 Value<int?> accountId = const Value.absent(),
                 Value<bool> active = const Value.absent(),
                 Value<double?> percentOfIncome = const Value.absent(),
+                Value<int?> dueDay = const Value.absent(),
               }) => RecurringRulesCompanion.insert(
                 id: id,
                 target: target,
@@ -5864,6 +5980,7 @@ class $$RecurringRulesTableTableManager
                 accountId: accountId,
                 active: active,
                 percentOfIncome: percentOfIncome,
+                dueDay: dueDay,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -6513,6 +6630,7 @@ typedef $$BudgetItemsTableCreateCompanionBuilder =
       Value<bool> countsInTotal,
       Value<int> sortOrder,
       Value<double?> percentOfIncome,
+      Value<int?> dueDay,
       Value<int?> ruleId,
     });
 typedef $$BudgetItemsTableUpdateCompanionBuilder =
@@ -6529,6 +6647,7 @@ typedef $$BudgetItemsTableUpdateCompanionBuilder =
       Value<bool> countsInTotal,
       Value<int> sortOrder,
       Value<double?> percentOfIncome,
+      Value<int?> dueDay,
       Value<int?> ruleId,
     });
 
@@ -6663,6 +6782,11 @@ class $$BudgetItemsTableFilterComposer
 
   ColumnFilters<double> get percentOfIncome => $composableBuilder(
     column: $table.percentOfIncome,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get dueDay => $composableBuilder(
+    column: $table.dueDay,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6820,6 +6944,11 @@ class $$BudgetItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get dueDay => $composableBuilder(
+    column: $table.dueDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$PeriodsTableOrderingComposer get periodId {
     final $$PeriodsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -6938,6 +7067,9 @@ class $$BudgetItemsTableAnnotationComposer
     column: $table.percentOfIncome,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get dueDay =>
+      $composableBuilder(column: $table.dueDay, builder: (column) => column);
 
   $$PeriodsTableAnnotationComposer get periodId {
     final $$PeriodsTableAnnotationComposer composer = $composerBuilder(
@@ -7079,6 +7211,7 @@ class $$BudgetItemsTableTableManager
                 Value<bool> countsInTotal = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<double?> percentOfIncome = const Value.absent(),
+                Value<int?> dueDay = const Value.absent(),
                 Value<int?> ruleId = const Value.absent(),
               }) => BudgetItemsCompanion(
                 id: id,
@@ -7093,6 +7226,7 @@ class $$BudgetItemsTableTableManager
                 countsInTotal: countsInTotal,
                 sortOrder: sortOrder,
                 percentOfIncome: percentOfIncome,
+                dueDay: dueDay,
                 ruleId: ruleId,
               ),
           createCompanionCallback:
@@ -7109,6 +7243,7 @@ class $$BudgetItemsTableTableManager
                 Value<bool> countsInTotal = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<double?> percentOfIncome = const Value.absent(),
+                Value<int?> dueDay = const Value.absent(),
                 Value<int?> ruleId = const Value.absent(),
               }) => BudgetItemsCompanion.insert(
                 id: id,
@@ -7123,6 +7258,7 @@ class $$BudgetItemsTableTableManager
                 countsInTotal: countsInTotal,
                 sortOrder: sortOrder,
                 percentOfIncome: percentOfIncome,
+                dueDay: dueDay,
                 ruleId: ruleId,
               ),
           withReferenceMapper: (p0) => p0

@@ -55,3 +55,21 @@ final openPeriodProvider = Provider<AsyncValue<Period?>>((ref) {
     return null;
   });
 });
+
+/// Fecha de hoy según el reloj del dispositivo (sin hora). Se revisa cada minuto, así que
+/// cambia sola a medianoche aunque la app quede abierta.
+final todayProvider = StreamProvider<DateTime>((ref) async* {
+  DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+  var last = dateOnly(DateTime.now());
+  yield last;
+  await for (final _ in Stream<void>.periodic(const Duration(minutes: 1))) {
+    final now = dateOnly(DateTime.now());
+    if (now != last) yield last = now;
+  }
+});
+
+/// Hoy, sin esperar al stream.
+DateTime todayOf(WidgetRef ref) {
+  final n = DateTime.now();
+  return ref.watch(todayProvider).value ?? DateTime(n.year, n.month, n.day);
+}

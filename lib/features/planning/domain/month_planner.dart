@@ -23,6 +23,7 @@ class MonthPlanner {
               installmentTotal: r.installmentTotal,
               ruleId: r.id,
               percentOfIncome: r.target.isIncome ? null : r.percentOfIncome,
+              dueDay: r.target.isIncome ? null : r.dueDay,
             ),
       ];
 
@@ -62,6 +63,7 @@ class MonthPlanner {
           installmentCurrent: nextInstallment,
           installmentTotal: item.installmentTotal,
           percentOfIncome: item.percentOfIncome ?? defaultPercentFor(item.name),
+          dueDay: item.dueDay,
         ));
       }
     }
@@ -90,6 +92,7 @@ class MonthPlanner {
             installmentCurrent: item.installmentCurrent,
             installmentTotal: item.installmentTotal,
             percentOfIncome: item.percentOfIncome,
+            dueDay: item.dueDay,
           ),
       ...linesFromRules(rules, ym),
     ]);
@@ -130,6 +133,7 @@ class MonthPlanner {
             installmentTotal: item.installmentTotal,
             accountId: item.accountId,
             percentOfIncome: item.percentOfIncome ?? defaultPercentFor(item.name),
+            dueDay: item.dueDay,
           ),
     ];
   }

@@ -350,3 +350,30 @@ Future<T?> showAdaptiveForm<T>(BuildContext context, {required String title, req
     ),
   );
 }
+
+/// Día del mes en que vence un pago, o "Sin fecha límite".
+class DueDayDropdown extends StatelessWidget {
+  const DueDayDropdown({super.key, required this.value, required this.onChanged});
+
+  final int? value;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return DropdownButtonFormField<int?>(
+      initialValue: value,
+      isExpanded: true,
+      menuMaxHeight: 360,
+      decoration: const InputDecoration(
+        labelText: 'Fecha de pago',
+        prefixIcon: Icon(Icons.event_outlined),
+        helperText: 'Se repite cada mes. Si el mes es más corto, vence el último día.',
+      ),
+      items: [
+        const DropdownMenuItem<int?>(value: null, child: Text('Sin fecha límite')),
+        for (var d = 1; d <= 31; d++) DropdownMenuItem<int?>(value: d, child: Text('Día $d de cada mes')),
+      ],
+      onChanged: onChanged,
+    );
+  }
+}
