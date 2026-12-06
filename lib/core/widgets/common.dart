@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/accounts/domain/account.dart';
@@ -375,5 +376,71 @@ class DueDayDropdown extends StatelessWidget {
       ],
       onChanged: onChanged,
     );
+  }
+}
+
+/// Cuotas de una compra o crédito (ej. 3 de 12). Son números de cuota, no pesos.
+class InstallmentFields extends StatelessWidget {
+  const InstallmentFields({
+    super.key,
+    required this.current,
+    required this.total,
+    this.currentLabel = 'Vas en la cuota n.º',
+  });
+
+  final TextEditingController current;
+  final TextEditingController total;
+  final String currentLabel;
+
+  static const maxInstallments = 360;
+
+  static String? _range(String? v) {
+    if ((v ?? '').isEmpty) return null;
+    final n = int.tryParse(v!);
+    return n == null || n < 1 || n > maxInstallments ? 'Entre 1 y $maxInstallments' : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final digits = [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: TextFormField(
+            controller: current,
+            keyboardType: TextInputType.number,
+            inputFormatters: digits,
+            decoration: InputDecoration(labelText: currentLabel, hintText: 'ej. 3'),
+            validator: _range,
+          ),
+        ),
+        const Padding(padding: EdgeInsets.fromLTRB(10, 18, 10, 0), child: Text('de')),
+        Expanded(
+          child: TextFormField(
+            controller: total,
+            keyboardType: TextInputType.number,
+            inputFormatters: digits,
+            decoration: const InputDecoration(labelText: 'Total de cuotas', hintText: 'ej. 12'),
+            validator: (v) {
+              final r = _range(v);
+              if (r != null) return r;
+              final tot = int.tryParse(v ?? '');
+              final cur = int.tryParse(current.text);
+              if (tot == null && cur != null) return 'Falta el total';
+              if (tot != null && cur != null && cur > tot) return 'Mayor que el total';
+              return null;
+            },
+          ),
+        ),
+      ]),
+      Padding(
+        padding: const EdgeInsets.only(top: 6, left: 4),
+        child: Text(
+          'Solo para compras o créditos a cuotas (ej. 3 de 12): son números de cuota, no pesos. '
+          'Avanza sola cada mes. Para pagar una parte del valor usa "Registrar abono".',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    ]);
   }
 }

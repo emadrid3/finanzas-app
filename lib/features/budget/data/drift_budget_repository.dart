@@ -240,7 +240,10 @@ class DriftBudgetRepository implements BudgetRepository {
       if (i.id == 0) {
         await _db.into(_db.budgetItems).insert(c);
       } else {
+        final before = await (_db.select(_db.budgetItems)..where((t) => t.id.equals(i.id))).getSingleOrNull();
         await (_db.update(_db.budgetItems)..where((t) => t.id.equals(i.id))).write(c);
+        // Si cambió el valor, los abonos vuelven a decidir si quedó pagado.
+        if (before != null && before.plannedAmount != i.plannedAmount) await _syncPaidFromPayments(i.id);
       }
       if (i.isPercentOfIncome) await recalculatePercentItems(i.periodId);
     });
@@ -262,15 +265,38 @@ class DriftBudgetRepository implements BudgetRepository {
       accountId: Value(m.accountId),
       note: Value(m.note),
     );
-    if (m.id == 0) {
-      await _db.into(_db.movements).insert(c);
-    } else {
-      await (_db.update(_db.movements)..where((t) => t.id.equals(m.id))).write(c);
-    }
+    await _db.transaction(() async {
+      final previousItem = m.id == 0
+          ? null
+          : (await (_db.select(_db.movements)..where((t) => t.id.equals(m.id))).getSingleOrNull())?.itemId;
+      if (m.id == 0) {
+        await _db.into(_db.movements).insert(c);
+      } else {
+        await (_db.update(_db.movements)..where((t) => t.id.equals(m.id))).write(c);
+      }
+      await _syncPaidFromPayments(m.itemId);
+      if (previousItem != null && previousItem != m.itemId) await _syncPaidFromPayments(previousItem);
+    });
   }
 
   @override
-  Future<void> deleteMovement(int id) => (_db.delete(_db.movements)..where((t) => t.id.equals(id))).go();
+  Future<void> deleteMovement(int id) => _db.transaction(() async {
+        final row = await (_db.select(_db.movements)..where((t) => t.id.equals(id))).getSingleOrNull();
+        await (_db.delete(_db.movements)..where((t) => t.id.equals(id))).go();
+        if (row != null) await _syncPaidFromPayments(row.itemId);
+      });
+
+  /// En un gasto (no bolsa), los abonos deciden si está pagado: queda pagado cuando lo
+  /// abonado cubre el valor, y vuelve a pendiente si se borra un abono.
+  Future<void> _syncPaidFromPayments(int itemId) async {
+    final item = await (_db.select(_db.budgetItems)..where((t) => t.id.equals(itemId))).getSingleOrNull();
+    if (item == null || item.kind == ItemKind.envelope.name) return;
+    final rows = await (_db.select(_db.movements)..where((t) => t.itemId.equals(itemId))).get();
+    if (rows.isEmpty) return; // sin abonos: manda el check manual
+    final total = rows.fold(0, (s, r) => s + r.amount);
+    final paid = total >= item.plannedAmount;
+    if (paid != item.isPaid) await setItemPaid(itemId, paid);
+  }
 
   @override
   Future<void> saveSplit(FortnightSplit s) async {

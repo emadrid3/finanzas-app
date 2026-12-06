@@ -41,10 +41,11 @@ class MoneyLocator {
     }
     for (final item in detail.items) {
       if (item.kind == ItemKind.envelope || item.isPaid || !item.countsInTotal) continue;
-      if (item.plannedAmount == 0) continue;
+      final remaining = detail.remainingOf(item);
+      if (remaining == 0) continue;
       final loc = at(item.accountId);
-      loc.pendingPayments += item.plannedAmount;
-      loc.lines.add((label: 'Por pagar · ${item.name}', amount: item.plannedAmount));
+      loc.pendingPayments += remaining;
+      loc.lines.add((label: 'Por pagar · ${item.name}', amount: remaining));
     }
     for (final s in detail.splits) {
       final loc = at(s.accountId);

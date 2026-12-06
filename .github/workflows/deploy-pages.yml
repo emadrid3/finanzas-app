@@ -26,7 +26,7 @@ jobs:
           cache: true
       - run: flutter pub get
       # El sitio vive en https://<usuario>.github.io/<repositorio>/
-      - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+      - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/" --dart-define=APP_BUILD=$(date +%s)
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web

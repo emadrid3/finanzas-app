@@ -188,6 +188,16 @@ class PeriodDetail {
   List<Movement> movementsOf(int itemId) =>
       movements.where((m) => m.itemId == itemId).toList()..sort((a, b) => b.date.compareTo(a.date));
 
+  /// Suma de los movimientos de un rubro: consumos en una bolsa, abonos en un gasto.
+  int movementTotal(int itemId) => movements.where((m) => m.itemId == itemId).fold(0, (s, m) => s + m.amount);
+
+  /// Cuánto se ha pagado de un gasto (no bolsa): todo si está marcado como pagado; si
+  /// no, lo abonado (sin pasar del valor del gasto).
+  int paidOf(BudgetItem i) => i.isPaid ? i.plannedAmount : movementTotal(i.id).clamp(0, i.plannedAmount);
+
+  /// Lo que falta por pagar de un gasto (no bolsa).
+  int remainingOf(BudgetItem i) => i.plannedAmount - paidOf(i);
+
   BudgetItem? item(int id) {
     for (final i in items) {
       if (i.id == id) return i;

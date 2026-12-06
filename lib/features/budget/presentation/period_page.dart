@@ -59,7 +59,7 @@ class PeriodContent extends ConsumerWidget {
       final items = detail.itemsOf(kind);
       final counted = items.where((i) => i.countsInTotal);
       final total = counted.fold(0, (s, i) => s + i.plannedAmount);
-      final pending = counted.where((i) => !i.isPaid).fold(0, (s, i) => s + i.plannedAmount);
+      final pending = counted.fold(0, (s, i) => s + detail.remainingOf(i));
       if (items.isEmpty && !editable) return const SizedBox.shrink();
       return SectionCard(
         title: kind.sectionLabel,
@@ -70,7 +70,14 @@ class PeriodContent extends ConsumerWidget {
         child: items.isEmpty
             ? EmptyHint(emptyText)
             : Column(children: [
-                for (final i in items) ItemRow(item: i, editable: editable, accounts: accounts, period: p),
+                for (final i in items)
+                  ItemRow(
+                    item: i,
+                    editable: editable,
+                    accounts: accounts,
+                    period: p,
+                    abonado: detail.movementTotal(i.id),
+                  ),
                 const SizedBox(height: 8),
               ]),
       );

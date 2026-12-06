@@ -28,6 +28,22 @@ Future<void> editItem(BuildContext context, WidgetRef ref,
   );
 }
 
+/// Abono (pago parcial) a un gasto: ej. pagar $ 100.000 de los $ 350.000 de la tarjeta.
+Future<void> registerPayment(BuildContext context, WidgetRef ref,
+    {required BudgetItem item, required DateTime defaultDate, Movement? movement}) {
+  return showAdaptiveForm<void>(
+    context,
+    title: movement == null ? 'Registrar abono · ${item.name}' : 'Editar abono · ${item.name}',
+    builder: (c) => _MovementForm(envelope: item, movement: movement, defaultDate: defaultDate, payment: true),
+  );
+}
+
+/// Fecha por defecto de un consumo o abono: hoy si cae en el mes, si no el día 1.
+DateTime defaultDateIn(Period p) {
+  final now = DateTime.now();
+  return p.ym.contains(now) ? DateTime(now.year, now.month, now.day) : p.ym.firstDay;
+}
+
 Future<void> editMovement(BuildContext context, WidgetRef ref,
     {required BudgetItem envelope, required DateTime defaultDate, Movement? movement}) {
   return showAdaptiveForm<void>(
@@ -265,29 +281,8 @@ class _ItemFormState extends ConsumerState<_ItemForm> {
           const SizedBox(height: 12),
           DueDayDropdown(value: _dueDay, onChanged: (v) => setState(() => _dueDay = v)),
           const SizedBox(height: 12),
-          Row(children: [
-            Expanded(
-              child: TextFormField(
-                controller: _instCur,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Cuota actual', hintText: 'ej. 11'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextFormField(
-                controller: _instTot,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Total cuotas', hintText: 'ej. 24'),
-                validator: (v) {
-                  final tot = int.tryParse(v ?? '');
-                  final cur = int.tryParse(_instCur.text);
-                  if (tot != null && cur != null && cur > tot) return 'Cuota > total';
-                  return null;
-                },
-              ),
-            ),
-          ]),
+          InstallmentFields(current: _instCur, total: _instTot),
+          if (widget.item != null) _PaymentsList(item: widget.item!),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Pagado'),
@@ -302,10 +297,13 @@ class _ItemFormState extends ConsumerState<_ItemForm> {
 }
 
 class _MovementForm extends ConsumerStatefulWidget {
-  const _MovementForm({required this.envelope, required this.defaultDate, this.movement});
+  const _MovementForm({required this.envelope, required this.defaultDate, this.movement, this.payment = false});
   final BudgetItem envelope;
   final DateTime defaultDate;
   final Movement? movement;
+
+  /// `true`: abono a un gasto; `false`: consumo de una bolsa.
+  final bool payment;
 
   @override
   ConsumerState<_MovementForm> createState() => _MovementFormState();
@@ -349,10 +347,28 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
   @override
   Widget build(BuildContext context) {
     final accounts = ref.watch(accountsProvider).value ?? const [];
+    final detail = ref.watch(periodDetailProvider(widget.envelope.periodId)).value;
+    final item = detail?.item(widget.envelope.id) ?? widget.envelope;
+    // Lo que falta sin contar este abono (si se está editando).
+    final remaining = detail == null
+        ? null
+        : item.plannedAmount - (detail.movementTotal(item.id) - (widget.movement?.amount ?? 0));
     return Form(
       key: _form,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        MoneyField(controller: _amount, label: 'Valor consumido', autofocus: widget.movement == null),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (widget.payment && remaining != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Valor ${formatMoney(item.plannedAmount)} · faltan ${formatMoney(remaining < 0 ? 0 : remaining)}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+        MoneyField(
+          controller: _amount,
+          label: widget.payment ? 'Valor del abono' : 'Valor consumido',
+          autofocus: widget.movement == null,
+        ),
         const SizedBox(height: 12),
         InkWell(
           onTap: _pickDate,
@@ -365,7 +381,7 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
         AccountDropdown(
           accounts: accounts,
           value: _account,
-          label: '¿De dónde salió?',
+          label: widget.payment ? '¿De qué cuenta salió?' : '¿De dónde salió?',
           onChanged: (v) => setState(() => _account = v),
         ),
         const SizedBox(height: 12),
@@ -562,6 +578,52 @@ class _EnvelopeBudgetFormState extends ConsumerState<_EnvelopeBudgetForm> {
           ),
         ],
         _FormActions(onSave: _save),
+      ]),
+    );
+  }
+}
+
+/// Abonos de un gasto dentro de su formulario: lista, total y "Registrar abono".
+class _PaymentsList extends ConsumerWidget {
+  const _PaymentsList({required this.item});
+  final BudgetItem item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = ref.watch(periodDetailProvider(item.periodId)).value;
+    if (d == null || !d.period.isEditable) return const SizedBox.shrink();
+    final current = d.item(item.id) ?? item;
+    final payments = d.movementsOf(item.id);
+    final t = Theme.of(context).textTheme;
+    final paid = d.movementTotal(item.id);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+            child: Text(
+              payments.isEmpty
+                  ? 'Abonos'
+                  : 'Abonos · ${formatMoney(paid)} de ${formatMoney(current.plannedAmount)}',
+              style: t.titleSmall,
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () => registerPayment(context, ref, item: current, defaultDate: defaultDateIn(d.period)),
+            icon: const Icon(Icons.add_card_outlined, size: 18),
+            label: const Text('Registrar abono'),
+          ),
+        ]),
+        for (final m in payments)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.payments_outlined, size: 20),
+            title: Text(formatMoney(m.amount)),
+            subtitle: Text([DateFormat.yMMMMd('es').format(m.date), ?m.note].join(' · ')),
+            trailing: const Icon(Icons.edit_outlined, size: 18),
+            onTap: () => registerPayment(context, ref, item: current, defaultDate: m.date, movement: m),
+          ),
       ]),
     );
   }

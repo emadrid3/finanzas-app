@@ -129,7 +129,7 @@ class PendingPaymentsCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             'Pagado ${formatMoney(summary.paidTotal)} de ${formatMoney(summary.payableTotal)}. '
-            'Baja al marcar un gasto como pagado o al registrar un consumo en una bolsa'
+            'Baja al marcar un gasto como pagado, al registrar un abono o un consumo en una bolsa'
             '${summary.envelopeStatuses.isEmpty ? '' : ' (en bolsas quedan ${formatMoney(summary.envelopeRemaining < 0 ? 0 : summary.envelopeRemaining)} por gastar)'}.',
             style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
@@ -217,7 +217,17 @@ class EnvelopeTile extends ConsumerWidget {
 
 /// Fila de un rubro (fijo, otro, ahorro) con check de pagado.
 class ItemRow extends ConsumerWidget {
-  const ItemRow({super.key, required this.item, required this.editable, this.accounts = const [], this.period});
+  const ItemRow({
+    super.key,
+    required this.item,
+    required this.editable,
+    this.accounts = const [],
+    this.period,
+    this.abonado = 0,
+  });
+
+  /// Suma de los abonos (pagos parciales) registrados a este gasto.
+  final int abonado;
 
   final BudgetItem item;
   final bool editable;
@@ -231,7 +241,9 @@ class ItemRow extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final p = period;
     final due = p == null || p.status == PeriodStatus.closed ? null : DueInfo.of(item, p, todayOf(ref));
+    final remaining = item.isPaid ? 0 : (item.plannedAmount - abonado).clamp(0, item.plannedAmount);
     final details = [
+      if (!item.isPaid && abonado > 0) 'Abonado ${formatMoney(abonado)} · faltan ${formatMoney(remaining)}',
       if (item.isPercentOfIncome) '${formatPercent(item.percentOfIncome!)} de los ingresos',
       if (item.installmentLabel != null) 'Cuota ${item.installmentLabel}',
       if (item.accountId != null) accounts.displayName(item.accountId),
@@ -281,10 +293,19 @@ class ItemRow extends ConsumerWidget {
         ),
       ),
       subtitle: subtitle,
-      trailing: MoneyText(
-        item.plannedAmount,
-        style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: due?.isUrgent ?? false ? scheme.error : null),
-      ),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (editable && !item.isPaid && item.plannedAmount > 0 && p != null)
+          IconButton(
+            tooltip: 'Registrar abono',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.add_card_outlined, size: 20),
+            onPressed: () => registerPayment(context, ref, item: item, defaultDate: defaultDateIn(p)),
+          ),
+        MoneyText(
+          item.plannedAmount,
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: due?.isUrgent ?? false ? scheme.error : null),
+        ),
+      ]),
       onTap: editable ? () => editItem(context, ref, periodId: item.periodId, item: item) : null,
     );
   }
@@ -460,11 +481,12 @@ class UpcomingPaymentsCard extends ConsumerWidget {
                 ),
                 title: Text(d.item.name),
                 subtitle: Text(
-                  '${d.relativeLabel} · ${d.dateLabel}',
+                  '${d.relativeLabel} · ${d.dateLabel}'
+                  '${detail.movementTotal(d.item.id) > 0 ? ' · abonado ${formatMoney(detail.paidOf(d.item))}' : ''}',
                   style: d.isUrgent ? TextStyle(color: scheme.error, fontWeight: FontWeight.w600) : null,
                 ),
                 trailing: MoneyText(
-                  d.item.plannedAmount,
+                  detail.remainingOf(d.item),
                   style: t.bodyLarge?.copyWith(color: d.isUrgent ? scheme.error : null),
                 ),
               ),

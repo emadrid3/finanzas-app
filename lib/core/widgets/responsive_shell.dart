@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../update/tab_guard.dart';
+
 /// Barra inferior en móvil; riel lateral en tablet / escritorio / web ancha.
 class ResponsiveShell extends StatelessWidget {
   const ResponsiveShell({super.key, required this.shell});
@@ -22,7 +24,7 @@ class ResponsiveShell extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     if (width < 760) {
       return Scaffold(
-        body: shell,
+        body: Column(children: [const TabConflictBanner(), Expanded(child: shell)]),
         bottomNavigationBar: NavigationBar(
           selectedIndex: shell.currentIndex,
           onDestinationSelected: _go,
@@ -54,7 +56,7 @@ class ResponsiveShell extends StatelessWidget {
             ],
           ),
           const VerticalDivider(width: 1),
-          Expanded(child: shell),
+          Expanded(child: Column(children: [const TabConflictBanner(), Expanded(child: shell)])),
         ],
       ),
     );

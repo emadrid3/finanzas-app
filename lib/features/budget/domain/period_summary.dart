@@ -51,6 +51,7 @@ class PeriodSummary {
     // "Pendiente por pagar" = rubros con checklist sin marcar + lo que queda por gastar de
     // cada bolsa. En las bolsas cada consumo cuenta como pagado; si se sobregira, el total
     // crece con lo realmente gastado (nunca queda pendiente negativo).
+    // En los gastos, los abonos parciales también descuentan del pendiente.
     final payable = d.items.where((i) => i.kind != ItemKind.envelope && i.countsInTotal).toList();
     final paid = payable.where((i) => i.isPaid);
     final envelopeTotal = envelopes.fold(0, (s, e) => s + (e.spent > e.budget ? e.spent : e.budget));
@@ -68,7 +69,7 @@ class PeriodSummary {
       fortnight1: splitSum(1),
       fortnight2: splitSum(2),
       payableTotal: payable.fold(0, (s, i) => s + i.plannedAmount) + envelopeTotal,
-      paidTotal: paid.fold(0, (s, i) => s + i.plannedAmount) + envelopePaid,
+      paidTotal: payable.fold(0, (s, i) => s + d.paidOf(i)) + envelopePaid,
       payableCount: payable.length + envelopes.length,
       // Una bolsa cuenta como "pagada" cuando ya se consumió completa.
       paidCount: paid.length + envelopes.where((e) => e.remaining <= 0 && e.budget > 0).length,

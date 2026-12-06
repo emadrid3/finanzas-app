@@ -154,23 +154,7 @@ class _RuleFormState extends ConsumerState<_RuleForm> {
         ]),
         if (!_target.isIncome && _target != RuleTarget.envelope) ...[
           const SizedBox(height: 12),
-          Row(children: [
-            Expanded(
-              child: TextFormField(
-                controller: _instCur,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Cuota inicial', hintText: 'ej. 12'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextFormField(
-                controller: _instTot,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Total cuotas', hintText: 'ej. 24', helperText: 'Termina sola'),
-              ),
-            ),
-          ]),
+          InstallmentFields(current: _instCur, total: _instTot, currentLabel: 'Empieza en la cuota n.º'),
         ],
         const SizedBox(height: 12),
         AccountDropdown(accounts: accounts, value: _account, onChanged: (v) => setState(() => _account = v)),
