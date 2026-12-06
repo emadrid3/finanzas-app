@@ -47,8 +47,28 @@ class FakeGithub {
         content = body['content'] as String;
         sha = sha1.convert(base64Decode(content!)).toString();
         commits.add(body['message'] as String);
+        dataCommits.add(DateTime.utc(2026, 12, 6, 20, dataCommits.length));
         return http.Response(jsonEncode({'content': {'sha': sha}}), 201);
       }
+    }
+    if (path == '/repos/yo/finanzas-datos/commits' && req.url.queryParameters['path'] == 'datos.json') {
+      if (dataCommits.isEmpty) return http.Response('[]', 200);
+      final n = dataCommits.length;
+      return http.Response(
+        jsonEncode([
+          {
+            'commit': {
+              'committer': {'date': dataCommits.last.toIso8601String()},
+            },
+          },
+        ]),
+        200,
+        headers: {
+          if (n > 1)
+            'link': '<https://api.github.com/x/commits?path=datos.json&per_page=1&page=2>; rel="next", '
+                '<https://api.github.com/x/commits?path=datos.json&per_page=1&page=$n>; rel="last"',
+        },
+      );
     }
     // Otros archivos del repo (ej. suscripciones.json).
     final other = RegExp(r'^/repos/yo/finanzas-datos/contents/(.+)$').firstMatch(path)?.group(1);
@@ -71,6 +91,7 @@ class FakeGithub {
   });
 
   final files = <String, ({String text, String sha})>{};
+  final dataCommits = <DateTime>[];
 }
 
 void main() {
@@ -199,5 +220,36 @@ void main() {
     // datos.json no se tocó.
     expect(gh.sha, isNull);
     await db.close();
+  });
+
+  test('versión 1.N = N guardados; cada dispositivo sabe cuál tiene y cuándo guardó', () async {
+    final gh = FakeGithub();
+    final (pc, pcSync) = await device(gh);
+    final (cel, celSync) = await device(gh, seeded: false);
+    await pcSync.connect(repo: 'yo/finanzas-datos', token: 'tok');
+    expect(await pcSync.latestVersion(), isNull);
+
+    await pcSync.save(now: DateTime(2026, 12, 6, 15, 0));
+    var v = (await pcSync.latestVersion())!;
+    expect(v.label, '1.1');
+    expect((await pcSync.localStatus()).version, 1);
+    expect((await pcSync.localStatus()).savedAt, DateTime(2026, 12, 6, 15, 0));
+
+    await celSync.connect(repo: 'yo/finanzas-datos', token: 'tok');
+    await celSync.pull();
+    expect((await celSync.localStatus()).version, 1);
+    expect((await celSync.localStatus()).savedAt, isNull); // trajo, pero no ha guardado
+
+    await DriftBudgetRepository(cel).saveSplit(
+        const FortnightSplit(id: 0, periodId: 1, fortnight: 1, amount: 1000));
+    await celSync.save(now: DateTime(2026, 12, 6, 16, 0));
+    v = (await celSync.latestVersion())!;
+    expect(v.label, '1.2');
+    expect((await celSync.localStatus()).version, 2);
+    // El computador sigue en la 1.1 y puede ver que hay una más nueva.
+    expect((await pcSync.localStatus()).version, 1);
+    expect((await pcSync.latestVersion())!.number, 2);
+    await pc.close();
+    await cel.close();
   });
 }

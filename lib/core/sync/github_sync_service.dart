@@ -40,10 +40,27 @@ class RemoteFile {
   final BackupInfo info;
 }
 
+/// Versión de los datos en GitHub: 1.N, donde N es el número de guardados (commits de
+/// datos.json), con la fecha del último.
+class DataVersion {
+  const DataVersion(this.number, this.date);
+  final int number;
+  final DateTime date;
+  String get label => versionLabel(number);
+}
+
+String versionLabel(int n) => '1.$n';
+
 class LocalSyncStatus {
-  const LocalSyncStatus({this.config, this.syncedAt, this.hasLocalChanges = false});
+  const LocalSyncStatus({this.config, this.syncedAt, this.savedAt, this.version, this.hasLocalChanges = false});
   final GithubConfig? config;
   final DateTime? syncedAt;
+
+  /// Último "Guardar en GitHub" hecho desde este dispositivo.
+  final DateTime? savedAt;
+
+  /// Versión de los datos que tiene este dispositivo (la que guardó o trajo).
+  final int? version;
   final bool hasLocalChanges;
   bool get connected => config != null;
 }
@@ -70,6 +87,8 @@ class GithubSyncService {
   static const _kSha = 'github.sha'; // sha del archivo en GitHub en el último guardado/traída
   static const _kHash = 'github.hash'; // huella de los datos locales en ese momento
   static const _kSyncedAt = 'github.syncedAt';
+  static const _kSavedAt = 'github.savedAt';
+  static const _kVersion = 'github.version';
 
   // ------------------------------------------------------------ configuración
 
@@ -138,7 +157,7 @@ class GithubSyncService {
   }
 
   Future<void> _clearSyncState() async {
-    for (final k in [_kSha, _kHash, _kSyncedAt]) {
+    for (final k in [_kSha, _kHash, _kSyncedAt, _kSavedAt, _kVersion]) {
       await _db.deleteSetting(k);
     }
   }
@@ -153,6 +172,8 @@ class GithubSyncService {
     return LocalSyncStatus(
       config: cfg,
       syncedAt: syncedAt,
+      savedAt: DateTime.tryParse(await _db.getSetting(_kSavedAt) ?? ''),
+      version: int.tryParse(await _db.getSetting(_kVersion) ?? ''),
       hasLocalChanges: hash != await _localHash(),
     );
   }
@@ -204,6 +225,8 @@ class GithubSyncService {
     _check(res);
     final newSha = ((jsonDecode(res.body) as Map)['content'] as Map)['sha'] as String;
     await _markSynced(newSha, hash, now);
+    await _db.setSetting(_kSavedAt, (now ?? DateTime.now()).toIso8601String());
+    await _rememberVersion();
     return SaveResult.saved;
   }
 
@@ -214,7 +237,39 @@ class GithubSyncService {
     final json = _backup.decode(remote.bytes);
     await _backup.importJson(json);
     await _markSynced(remote.sha, await _localHash(), now);
+    await _rememberVersion();
     return remote.info;
+  }
+
+  /// Anota qué versión quedó en este dispositivo (la última de GitHub, recién guardada o
+  /// traída). Si no hay conexión para consultarla, se deja como estaba.
+  Future<void> _rememberVersion() async {
+    try {
+      final v = await latestVersion();
+      if (v != null) await _db.setSetting(_kVersion, '${v.number}');
+    } on GithubException {
+      // sin conexión: no es grave
+    }
+  }
+
+  /// Última versión de los datos en GitHub, o `null` si aún no hay nada guardado.
+  Future<DataVersion?> latestVersion() async {
+    final cfg = await config();
+    if (cfg == null) return null;
+    final res = await _send(
+        'GET',
+        'repos/${cfg.repo}/commits?path=${Uri.encodeQueryComponent(cfg.path)}'
+            '&sha=${Uri.encodeQueryComponent(cfg.branch)}&per_page=1',
+        token: cfg.token);
+    if (res.statusCode == 404 || res.statusCode == 409) return null; // repo vacío
+    _check(res);
+    final list = jsonDecode(res.body) as List;
+    if (list.isEmpty) return null;
+    // Con per_page=1, la página "last" del encabezado Link es el número de commits.
+    final last = RegExp(r'[?&]page=(\d+)>; rel="last"').firstMatch(res.headers['link'] ?? '');
+    final count = last == null ? list.length : int.parse(last.group(1)!);
+    final commit = (list.first as Map)['commit'] as Map;
+    return DataVersion(count, DateTime.parse((commit['committer'] as Map)['date'] as String));
   }
 
   Future<void> _markSynced(String sha, String hash, DateTime? now) async {
