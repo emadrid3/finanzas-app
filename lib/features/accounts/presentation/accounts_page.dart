@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/backup/backup_section.dart';
 import '../../../core/di/providers.dart';
+import '../../../core/notifications/payment_notifications.dart';
 import '../../../core/sync/github_sync_section.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/common.dart';
@@ -75,6 +76,7 @@ class AccountsPage extends ConsumerWidget {
                 const SizedBox(height: 8),
               ]),
             ),
+            const NotificationsSection(),
             const GithubSyncSection(),
             const BackupSection(),
           ]);
