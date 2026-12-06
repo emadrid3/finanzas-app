@@ -1,0 +1,272 @@
+{
+ "version": 1,
+ "source": "datos de ejemplo (pruebas)",
+ "accounts": [
+  {
+   "name": "Efectivo",
+   "type": "cash"
+  },
+  {
+   "name": "Billetera",
+   "type": "wallet"
+  },
+  {
+   "name": "Banco",
+   "type": "bank"
+  }
+ ],
+ "periods": [
+  {
+   "year": 2026,
+   "month": 10,
+   "label": "Octubre 2026",
+   "sheetName": "Octubre 2026",
+   "status": "closed",
+   "incomes": [
+    {
+     "name": "Sueldo",
+     "kind": "income",
+     "amount": 3000000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    }
+   ],
+   "items": [
+    {
+     "name": "Diezmo",
+     "kind": "fixed",
+     "amount": 300000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Arriendo",
+     "kind": "fixed",
+     "amount": 900000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Natillera",
+     "kind": "fixed",
+     "amount": 100000,
+     "installmentCurrent": 1,
+     "installmentTotal": 12,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Gasolina",
+     "kind": "envelope",
+     "amount": 300000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Música",
+     "kind": "subscription",
+     "amount": 5000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Ahorro",
+     "kind": "savings",
+     "amount": 200000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    }
+   ],
+   "notes": null
+  },
+  {
+   "year": 2026,
+   "month": 11,
+   "label": "Noviembre 2026",
+   "sheetName": "Noviembre 2026",
+   "status": "closed",
+   "incomes": [
+    {
+     "name": "Sueldo",
+     "kind": "income",
+     "amount": 3000000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    }
+   ],
+   "items": [
+    {
+     "name": "Diezmo",
+     "kind": "fixed",
+     "amount": 300000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Arriendo",
+     "kind": "fixed",
+     "amount": 900000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Natillera",
+     "kind": "fixed",
+     "amount": 100000,
+     "installmentCurrent": 2,
+     "installmentTotal": 12,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Gasolina",
+     "kind": "envelope",
+     "amount": 300000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Música",
+     "kind": "subscription",
+     "amount": 5000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Ahorro",
+     "kind": "savings",
+     "amount": 200000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    }
+   ],
+   "notes": null
+  },
+  {
+   "year": 2027,
+   "month": 1,
+   "label": "Enero 2027",
+   "sheetName": null,
+   "status": "planned",
+   "incomes": [
+    {
+     "name": "Sueldo",
+     "kind": "income",
+     "amount": 3000000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    }
+   ],
+   "items": [
+    {
+     "name": "Diezmo",
+     "kind": "fixed",
+     "amount": 300000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Arriendo",
+     "kind": "fixed",
+     "amount": 900000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Natillera",
+     "kind": "fixed",
+     "amount": 100000,
+     "installmentCurrent": 4,
+     "installmentTotal": 12,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Gasolina",
+     "kind": "envelope",
+     "amount": 300000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Música",
+     "kind": "subscription",
+     "amount": 5000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    },
+    {
+     "name": "Ahorro",
+     "kind": "savings",
+     "amount": 200000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    }
+   ],
+   "notes": null
+  }
+ ],
+ "templates": [
+  {
+   "name": "Gastos mínimos",
+   "incomes": [
+    {
+     "name": "Sueldo",
+     "kind": "income",
+     "amount": 3000000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    }
+   ],
+   "items": [
+    {
+     "name": "Diezmo",
+     "kind": "fixed",
+     "amount": 300000,
+     "installmentCurrent": null,
+     "installmentTotal": null,
+     "isPaid": null,
+     "countsInTotal": true
+    }
+   ]
+  }
+ ]
+}

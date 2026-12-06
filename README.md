@@ -1,0 +1,192 @@
+# Finanzas Personales
+
+Aplicación multiplataforma (**iOS · Android · Web**) en Flutter para llevar el presupuesto mensual:
+salario e ingresos, gastos fijos, bolsas de gasto con consumos fechados, cierre de mes, reparto
+por quincenas y trazabilidad de **dónde está cada peso** (efectivo, Nequi, Bancolombia, bolsillos…).
+
+Arranca con el historial real importado desde una hoja de cálculo (52 meses, abril 2022 → enero 2027)
+y, hacia adelante, permite **programar** el ingreso base y los gastos fijos para generar los meses
+futuros.
+
+![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter)
+![Dart](https://img.shields.io/badge/Dart-3-0175C2?logo=dart)
+![Riverpod](https://img.shields.io/badge/estado-Riverpod-5A45FF)
+![Drift](https://img.shields.io/badge/persistencia-Drift%20%2F%20SQLite-003B57)
+
+---
+
+## Funcionalidades
+
+| Módulo | Qué hace |
+|---|---|
+| **Resumen** | El mes en curso: Ingresos, Gastos comprometidos y **Disponible = Ingresos − Comprometido**, recalculado en tiempo real. |
+| **Presupuesto mensual** | Ingresos, gastos fijos (con check de pagado y cuotas `11/24`), otros gastos/suscripciones y ahorros — los mismos bloques del Excel original. Cualquier rubro puede calcularse como **% de los ingresos**: el **Diezmo es siempre el 10 %** y se recalcula al cambiar los ingresos (los meses cerrados conservan el valor histórico). |
+| **Pendiente por pagar** | Total de lo que falta pagar en el mes, **bolsas incluidas**: baja al marcar un rubro como pagado y con cada consumo registrado en una bolsa (barra de avance y conteo "n de m completos"). |
+| **Bolsas de gasto** | Tope mensual por categoría (ej. Gasolina $300.000) y consumos parciales con fecha; muestra saldo, % consumido e historial con saldo corrido. **Ajustar tope** permite subirlo/bajarlo o agregar un monto, mostrando antes el efecto en el disponible del mes. |
+| **Cierre de mes** | Archiva el mes en el historial y abre el siguiente con un borrador editable: clona los fijos, avanza las cuotas, descarta las terminadas, reinicia los consumos de las bolsas. También avisa cuando el mes calendario ya terminó. |
+| **Quincenas** | Reparte el disponible entre Quincena 1 y 2 (o 50/50 con un toque), cada parte asociada a una cuenta. |
+| **Meses** | Tabla con una línea por mes: estado (en curso / planeado / cerrado), ingresos, comprometido, disponible y por pagar. Permite cerrar, reabrir, abrir un mes planeado o devolver el mes en curso a planeado, sin borrar nada. Si ya hay un mes en curso, pregunta si cerrarlo o devolverlo a planeado. |
+| **Guardar en GitHub** | Conecta un repositorio **privado** con un token de acceso; cada "Guardar" hace un commit de `datos.json` con todos los datos. "Traer de GitHub" los descarga en otro dispositivo. Detecta versiones guardadas desde otro dispositivo y nunca las pisa sin preguntar; el historial de commits sirve para volver a cualquier versión. |
+| **Copia de seguridad** | Exporta todos los datos a un archivo `.json` y lo restaura en el mismo u otro dispositivo (computador → celular). Muestra la fecha de la última copia y avisa si pasó más de un mes. La restauración es atómica: un archivo dañado no cambia nada. |
+| **Cuentas y bolsillos** | Cuentas y bolsillos anidados (`Bancolombia › Gasolina`). Vista **¿Dónde está el dinero?**: saldo de bolsas, pagos pendientes y dinero libre por cuenta. |
+| **Planificación** | Reglas recurrentes: "Sueldo base $3.000.000 por 3 meses", "Crédito de estudio indefinido", "Computador cuota 12 de 24" (termina sola). Genera meses planeados y permite crear reglas desde el último mes o desde la plantilla *Gastos Minimo Mes*. |
+| **Historial** | Filtro **Mes actual** (comparado con el mes anterior y con su composición) o 6/12/24 meses/todo: gráficas de ingresos vs. comprometido y de restante por mes, promedios y tabla de todos los meses. |
+| **UI** | Material 3, responsiva (barra inferior en móvil, riel lateral en escritorio/web), modo claro/oscuro/sistema persistido. |
+
+## Arquitectura
+
+*Feature-first* con capas de **Clean Architecture** dentro de cada funcionalidad:
+
+```
+presentation  →  application (casos de uso)  →  domain (entidades, reglas, interfaces)
+                                                   ↑
+                                   data (Drift)  ──┘  implementa los repositorios
+```
+
+- **domain**: Dart puro, sin Flutter ni base de datos — `PeriodSummary` (fórmulas del mes),
+  `MonthPlanner` (reglas, cierre de mes, cuotas), `MoneyLocator` (¿dónde está el dinero?).
+  Es la parte con más pruebas unitarias.
+- **application**: `PeriodService` orquesta los casos de uso (iniciar/cerrar mes, planear N meses,
+  crear reglas desde un mes).
+- **data**: repositorios Drift; las lecturas son *streams* reactivos que se re-emiten cuando cambia
+  cualquier tabla involucrada, así la UI se recalcula sola.
+- **presentation**: Riverpod (`StreamProvider`, `Notifier`) + go_router (`StatefulShellRoute`).
+
+### Estructura
+
+```
+finanzas_app/
+├── assets/seed/historico.json        # historial del Excel (opcional, NO se sube: datos personales)
+├── lib/
+│   ├── main.dart                     # abre la BD, siembra el historial, arranca la app
+│   ├── app.dart                      # MaterialApp.router, temas, localización es-CO
+│   ├── core/
+│   │   ├── database/                 # tablas Drift, conexión nativa/web, helper reactivo
+│   │   ├── di/providers.dart         # inyección de dependencias (Riverpod)
+│   │   ├── router/                   # rutas (go_router)
+│   │   ├── seed/seed_loader.dart     # carga del historial en el primer arranque
+│   │   ├── theme/                    # Material 3 + colores de datos claro/oscuro
+│   │   ├── utils/                    # YearMonth, formato COP
+│   │   └── widgets/                  # shell responsivo y componentes comunes
+│   └── features/
+│       ├── budget/                   # periodos, ingresos, rubros, quincenas
+│       │   ├── domain/   data/   presentation/
+│       ├── movements/                # bolsas de gasto y consumos con fecha
+│       ├── period_close/             # cierre de mes / inicio del siguiente
+│       ├── planning/                 # reglas recurrentes y meses planeados
+│       │   ├── domain/   application/   data/   presentation/
+│       ├── accounts/                 # cuentas, bolsillos, ¿dónde está el dinero?
+│       ├── dashboard/                # resumen del mes en curso
+│       └── history/                  # gráficas e historial
+├── test/
+│   ├── domain/                       # fórmulas, cuotas, reglas, cierre de mes
+│   └── data/                         # integración con SQLite en memoria + historial real
+├── tool/
+│   ├── import_excel.py               # Excel → assets/seed/historico.json (valida totales)
+│   └── vercel_install.sh
+├── web/                              # incluye sqlite3.wasm y drift_worker.js
+├── .github/workflows/                # CI (analyze + test) y deploy a GitHub Pages
+└── vercel.json
+```
+
+## Modelo de datos
+
+```
+accounts          id, name, type(cash|bank|wallet|pocket), parent_id → accounts, color, archived
+periods           id, year, month, status(planned|open|closed|template), title, sheet_name, notes, closed_at
+incomes           id, period_id, name, amount, account_id, counts_in_total, rule_id
+budget_items      id, period_id, name, kind(fixed|envelope|subscription|savings), planned_amount,
+                  account_id, is_paid, installment_current, installment_total, counts_in_total, sort_order, rule_id
+movements         id, item_id → budget_items, date, amount, account_id, note
+fortnight_splits  id, period_id, fortnight(1|2), amount, account_id, note
+recurring_rules   id, target, name, amount, start_year, start_month, duration_months,
+                  installment_start, installment_total, account_id, active
+settings          key, value
+```
+
+Montos en **pesos enteros (COP)**. Fórmula del mes, idéntica a la del Excel:
+
+```
+Comprometido = Gastos fijos + Bolsas (tope) + Otros gastos + Ahorros
+Disponible   = Ingresos − Comprometido
+Saldo bolsa  = Tope − Σ consumos
+```
+
+## Importación del Excel
+
+`tool/import_excel.py` (sólo librería estándar de Python) lee cada pestaña **por etiquetas**
+(los bloques cambian de fila entre meses), separa cuotas del nombre (`Cuota Computador 11/24`),
+toma las marcas ✔️/x como pagado, conserva las anotaciones sueltas (deudas, "Nequi", pendientes)
+como notas del mes y **valida cada total contra el resumen de la hoja**; si algo no cuadra, falla.
+Si una fórmula `SUM` del Excel dejaba un rubro por fuera, se importa marcado como *no sumado*
+para que el restante histórico sea exactamente el mismo.
+
+```bash
+python3 tool/import_excel.py ../Finanzas.xlsx assets/seed/historico.json
+```
+
+`historico.json` contiene datos personales: está en `.gitignore`, así que **no se sube al
+repositorio ni a la versión publicada**. Sin él la app arranca vacía. Las pruebas que dependen del
+Excel real viven en `test/private/` (también ignorado); las pruebas públicas usan datos de ejemplo
+(`test/fixtures/sample_seed.json`).
+
+## Puesta en marcha
+
+Requisitos: Flutter 3.x estable (Dart 3), y Xcode / Android Studio para móvil.
+
+```bash
+flutter pub get
+dart run build_runner build    # sólo si cambias las tablas
+flutter run -d chrome        # Web
+flutter run -d ios           # iOS (simulador)
+flutter run -d android       # Android
+flutter test                 # pruebas
+```
+
+Si existe `assets/seed/historico.json`, el historial se carga en el primer arranque. Los datos quedan en SQLite local (en Web, SQLite WASM
+sobre OPFS/IndexedDB del navegador).
+
+### ¿Dónde quedan los datos?
+
+| Cómo la usas | Dónde se guarda | ¿Persiste? |
+|---|---|---|
+| App instalada en el celular (`flutter run --release` / build) | SQLite en el almacenamiento privado de la app | Sí, hasta desinstalarla |
+| Web publicada (GitHub Pages / Vercel) en tu navegador habitual | Almacenamiento del sitio en ese navegador | Sí, mientras no borres los datos del sitio |
+| `flutter run -d chrome` (desarrollo) | Perfil temporal de Chrome en un puerto aleatorio | **No es confiable**: usa `--web-port=5000` fijo para conservarlos entre corridas |
+
+Los datos son locales a cada dispositivo/navegador. Para tenerlos en todos lados:
+
+- **Cuentas → Guardar en GitHub** (recomendado): un commit por guardado en un repositorio privado.
+- **Cuentas → Copia de seguridad**: exportar / importar un archivo `.json`.
+
+### Guardar en GitHub
+
+1. Crea un repositorio **privado** (ej. `finanzas-datos`). La app rechaza repositorios públicos.
+2. Crea un *fine-grained token* en <https://github.com/settings/personal-access-tokens/new>:
+   *Repository access → Only select repositories →* `finanzas-datos`;
+   *Permissions → Contents: Read and write*. Ponle fecha de expiración.
+3. En la app: **Cuentas → Conectar repositorio** → `usuario/finanzas-datos` + el token.
+4. Usa **Guardar en GitHub** (o el ícono de nube en Resumen; un punto indica cambios sin guardar).
+   En otro dispositivo, conecta el mismo repositorio y elige **Traer de GitHub**.
+
+El token se guarda solo en ese dispositivo (nunca en el código, en `datos.json` ni en las copias de
+seguridad). Las llamadas van directo del navegador a `api.github.com`; no hay servidor intermedio.
+
+## Despliegue Web
+
+### GitHub Pages
+1. Sube el repositorio a GitHub.
+2. *Settings → Pages → Build and deployment → Source: **GitHub Actions***.
+3. Cada push a `main` ejecuta `.github/workflows/deploy-pages.yml` y publica en
+   `https://<usuario>.github.io/<repositorio>/`.
+
+### Vercel
+1. Importa el repositorio en Vercel (Framework preset: **Other**).
+2. `vercel.json` ya define instalación de Flutter, build y carpeta de salida (`build/web`).
+
+La app usa URLs con hash (`/#/historial`), así que no necesita reglas de reescritura en ninguno de
+los dos servicios.
+
+## Stack
+
+Flutter · Dart 3 · Riverpod · go_router · Drift (SQLite nativo y WASM) · fl_chart · intl (es-CO)

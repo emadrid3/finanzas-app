@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter pub get
+      - name: Verificar código generado (drift)
+        run: |
+          dart run build_runner build
+          git diff --exit-code -- lib/ || (echo "::error::Ejecuta build_runner y commitea los .g.dart" && exit 1)
+      - run: flutter analyze
+      - run: flutter test

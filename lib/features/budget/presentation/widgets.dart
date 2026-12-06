@@ -1,0 +1,349 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/di/providers.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/money.dart';
+import '../../../core/widgets/common.dart';
+import '../../accounts/domain/account.dart';
+import '../domain/entities.dart';
+import '../domain/income_percentage.dart';
+import '../domain/period_summary.dart';
+import 'forms.dart';
+
+/// Tiles principales: Ingresos, Comprometido, Disponible (+ barra de compromiso).
+class PeriodOverview extends StatelessWidget {
+  const PeriodOverview({super.key, required this.summary});
+
+  final PeriodSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.financeColors;
+    final scheme = Theme.of(context).colorScheme;
+    final ratio = summary.committedRatio;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TileGrid(children: [
+          StatTile(label: 'Ingresos', value: summary.income, icon: Icons.south_west),
+          StatTile(
+            label: 'Gastos comprometidos',
+            value: summary.committed,
+            icon: Icons.north_east,
+            caption: 'Fijos ${formatMoney(summary.fixed)} · Bolsas ${formatMoney(summary.envelopes)}'
+                '${summary.subscriptions > 0 ? ' · Otros ${formatMoney(summary.subscriptions)}' : ''}'
+                '${summary.savings > 0 ? ' · Ahorro ${formatMoney(summary.savings)}' : ''}',
+          ),
+          StatTile(
+            label: 'Disponible',
+            value: summary.available,
+            icon: summary.available < 0 ? Icons.warning_amber_rounded : Icons.account_balance_wallet_outlined,
+            valueColor: summary.available < 0 ? scheme.error : null,
+            emphasis: true,
+            caption: summary.available < 0 ? 'Gastos superan los ingresos' : 'Ingresos − Gastos comprometidos',
+          ),
+        ]),
+        if (summary.payableCount > 0) ...[
+          const SizedBox(height: 12),
+          PendingPaymentsCard(summary: summary),
+        ],
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: ratio.clamp(0, 1).toDouble(),
+                color: ratio > 1 ? colors.critical : scheme.primary,
+                backgroundColor: scheme.surfaceContainerHighest,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text('${(ratio * 100).toStringAsFixed(0)} % del ingreso comprometido',
+              style: Theme.of(context).textTheme.bodySmall),
+        ]),
+      ],
+    );
+  }
+}
+
+/// "Pendiente por pagar": baja a medida que se marcan rubros como pagados.
+class PendingPaymentsCard extends StatelessWidget {
+  const PendingPaymentsCard({super.key, required this.summary});
+
+  final PeriodSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final colors = context.financeColors;
+    final done = summary.pendingToPay == 0;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Icon(done ? Icons.task_alt : Icons.pending_actions_outlined,
+                size: 18, color: done ? colors.good : scheme.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(done ? 'Todo pagado' : 'Pendiente por pagar',
+                  style: t.labelLarge?.copyWith(color: scheme.onSurfaceVariant)),
+            ),
+            Text('${summary.paidCount} de ${summary.payableCount} completos', style: t.labelMedium),
+          ]),
+          const SizedBox(height: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              formatMoney(summary.pendingToPay),
+              style: t.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: summary.paidRatio.clamp(0, 1).toDouble(),
+              color: colors.good,
+              backgroundColor: scheme.surfaceContainerHighest,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Pagado ${formatMoney(summary.paidTotal)} de ${formatMoney(summary.payableTotal)}. '
+            'Baja al marcar un gasto como pagado o al registrar un consumo en una bolsa'
+            '${summary.envelopeStatuses.isEmpty ? '' : ' (en bolsas quedan ${formatMoney(summary.envelopeRemaining < 0 ? 0 : summary.envelopeRemaining)} por gastar)'}.',
+            style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Barra de progreso de una bolsa con su saldo.
+class EnvelopeTile extends ConsumerWidget {
+  const EnvelopeTile({
+    super.key,
+    required this.status,
+    required this.periodId,
+    this.accounts = const [],
+    this.onAdjust,
+  });
+
+  final EnvelopeStatus status;
+  final int periodId;
+  final List<Account> accounts;
+
+  /// Si no es nulo, muestra el botón "Ajustar tope".
+  final VoidCallback? onAdjust;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.financeColors;
+    final t = Theme.of(context).textTheme;
+    final c = colors.forProgress(status.progress);
+    final (icon, stateLabel) = status.isOverspent
+        ? (Icons.error_outline, 'Sobregirada')
+        : status.progress >= 0.85
+            ? (Icons.warning_amber_rounded, 'Casi agotada')
+            : (Icons.check_circle_outline, 'Disponible');
+    return InkWell(
+      onTap: () => context.push('/mes/$periodId/bolsa/${status.item.id}'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              Expanded(child: Text(status.item.name, style: t.titleSmall)),
+              MoneyText(status.remaining, signed: true, style: t.titleSmall),
+              if (onAdjust != null)
+                IconButton(
+                  tooltip: 'Ajustar tope',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.tune, size: 20),
+                  onPressed: onAdjust,
+                ),
+            ]),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: status.progress.clamp(0, 1).toDouble(),
+                color: c,
+                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(children: [
+              Icon(icon, size: 14, color: c),
+              const SizedBox(width: 4),
+              Text(stateLabel, style: t.bodySmall),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Gastado ${formatMoney(status.spent)} de ${formatMoney(status.budget)}'
+                  '${status.item.accountId != null ? ' · ${accounts.displayName(status.item.accountId)}' : ''}',
+                  style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Fila de un rubro (fijo, otro, ahorro) con check de pagado.
+class ItemRow extends ConsumerWidget {
+  const ItemRow({super.key, required this.item, required this.editable, this.accounts = const []});
+
+  final BudgetItem item;
+  final bool editable;
+  final List<Account> accounts;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final subtitle = [
+      if (item.isPercentOfIncome) '${formatPercent(item.percentOfIncome!)} de los ingresos',
+      if (item.installmentLabel != null) 'Cuota ${item.installmentLabel}',
+      if (item.accountId != null) accounts.displayName(item.accountId),
+      if (!item.countsInTotal) 'No sumado en el Excel',
+      if (item.ruleId != null) 'Programado',
+    ].join(' · ');
+    return ListTile(
+      dense: true,
+      leading: Checkbox(
+        value: item.isPaid,
+        onChanged: editable ? (v) => ref.read(budgetRepositoryProvider).setItemPaid(item.id, v ?? false) : null,
+      ),
+      title: Text(
+        item.name,
+        style: TextStyle(
+          decoration: item.countsInTotal ? null : TextDecoration.lineThrough,
+          color: item.isPaid ? scheme.onSurfaceVariant : null,
+        ),
+      ),
+      subtitle: subtitle.isEmpty ? null : Text(subtitle),
+      trailing: MoneyText(item.plannedAmount, style: Theme.of(context).textTheme.bodyLarge),
+      onTap: editable ? () => editItem(context, ref, periodId: item.periodId, item: item) : null,
+    );
+  }
+}
+
+/// Sección de quincenas: reparto del disponible entre Q1 y Q2 y por cuenta.
+class FortnightSection extends ConsumerWidget {
+  const FortnightSection({
+    super.key,
+    required this.detail,
+    required this.summary,
+    required this.editable,
+    this.accounts = const [],
+  });
+
+  final PeriodDetail detail;
+  final PeriodSummary summary;
+  final bool editable;
+  final List<Account> accounts;
+
+  Future<void> _splitHalf(WidgetRef ref) async {
+    final repo = ref.read(budgetRepositoryProvider);
+    final free = summary.unallocated;
+    if (free <= 0) return;
+    final half = free ~/ 2;
+    await repo.saveSplit(FortnightSplit(id: 0, periodId: detail.period.id, fortnight: 1, amount: free - half));
+    await repo.saveSplit(FortnightSplit(id: 0, periodId: detail.period.id, fortnight: 2, amount: half));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    Widget column(int q, int total) {
+      final splits = detail.splits.where((s) => s.fortnight == q).toList();
+      return Card(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ListTile(
+            title: Text('Quincena $q', style: t.titleSmall),
+            subtitle: Text(q == 1 ? 'Días 1–15' : 'Días 16–fin de mes'),
+            trailing: MoneyText(total, style: t.titleMedium),
+          ),
+          for (final s in splits)
+            ListTile(
+              dense: true,
+              leading: Icon(accounts.byId(s.accountId)?.type.icon ?? Icons.help_outline, size: 20),
+              title: Text(accounts.displayName(s.accountId)),
+              subtitle: s.note == null ? null : Text(s.note!),
+              trailing: MoneyText(s.amount),
+              onTap: editable ? () => editSplit(context, ref, periodId: detail.period.id, split: s) : null,
+            ),
+          if (editable)
+            TextButton.icon(
+              onPressed: () => editSplit(context, ref,
+                  periodId: detail.period.id,
+                  fortnight: q,
+                  suggested: summary.unallocated > 0 ? summary.unallocated : null),
+              icon: const Icon(Icons.add),
+              label: const Text('Asignar'),
+            ),
+        ]),
+      );
+    }
+
+    return SectionCard(
+      title: 'Quincenas',
+      subtitle: 'Reparte el disponible (${formatMoney(summary.available)}) entre Q1 y Q2 y dónde guardarlo',
+      trailing: editable && summary.unallocated > 0 && detail.splits.isEmpty
+          ? TextButton(onPressed: () => _splitHalf(ref), child: const Text('Dividir 50/50'))
+          : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          LayoutBuilder(builder: (context, c) {
+            final wide = c.maxWidth > 560;
+            final a = column(1, summary.fortnight1);
+            final b = column(2, summary.fortnight2);
+            return wide
+                ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: a),
+                    const SizedBox(width: 12),
+                    Expanded(child: b),
+                  ])
+                : Column(children: [a, const SizedBox(height: 12), b]);
+          }),
+          const SizedBox(height: 8),
+          Row(children: [
+            Icon(
+              summary.unallocated == 0 ? Icons.check_circle_outline : Icons.info_outline,
+              size: 16,
+              color: summary.unallocated < 0 ? Theme.of(context).colorScheme.error : null,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                summary.unallocated == 0
+                    ? 'Todo el disponible está asignado.'
+                    : summary.unallocated > 0
+                        ? 'Sin asignar: ${formatMoney(summary.unallocated)}'
+                        : 'Asignaste ${formatMoney(-summary.unallocated)} más de lo disponible.',
+                style: t.bodySmall,
+              ),
+            ),
+          ]),
+        ]),
+      ),
+    );
+  }
+}

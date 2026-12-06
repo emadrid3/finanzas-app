@@ -1,0 +1,303 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
+
+import '../backup/backup_service.dart';
+import '../database/app_database.dart';
+import '../utils/year_month.dart';
+
+/// Error de sincronización con un mensaje listo para mostrar.
+class GithubException implements Exception {
+  const GithubException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// GitHub tiene una versión que este dispositivo no conoce (guardada desde otro lado).
+class GithubConflict extends GithubException {
+  const GithubConflict(this.remote)
+      : super('GitHub tiene cambios que no están en este dispositivo.');
+  final RemoteFile? remote;
+}
+
+class GithubConfig {
+  const GithubConfig({required this.repo, required this.branch, required this.path, required this.token});
+  final String repo; // "usuario/repositorio"
+  final String branch;
+  final String path;
+  final String token;
+}
+
+class RemoteFile {
+  const RemoteFile({required this.sha, required this.bytes, required this.info});
+  final String sha;
+  final Uint8List bytes;
+  final BackupInfo info;
+}
+
+class LocalSyncStatus {
+  const LocalSyncStatus({this.config, this.syncedAt, this.hasLocalChanges = false});
+  final GithubConfig? config;
+  final DateTime? syncedAt;
+  final bool hasLocalChanges;
+  bool get connected => config != null;
+}
+
+enum SaveResult { saved, unchanged }
+
+/// Guarda todos los datos como un archivo JSON en un repositorio **privado** de GitHub
+/// (un commit por guardado) y los trae de vuelta, usando la API de contenidos de GitHub.
+///
+/// El token y la configuración viven solo en este dispositivo: son ajustes `github.*`,
+/// que la copia de seguridad excluye.
+class GithubSyncService {
+  GithubSyncService(this._db, this._backup, this._client);
+
+  final AppDatabase _db;
+  final BackupService _backup;
+  final http.Client _client;
+
+  static const defaultPath = 'datos.json';
+  static const _kRepo = 'github.repo';
+  static const _kBranch = 'github.branch';
+  static const _kPath = 'github.path';
+  static const _kToken = 'github.token';
+  static const _kSha = 'github.sha'; // sha del archivo en GitHub en el último guardado/traída
+  static const _kHash = 'github.hash'; // huella de los datos locales en ese momento
+  static const _kSyncedAt = 'github.syncedAt';
+
+  // ------------------------------------------------------------ configuración
+
+  Future<GithubConfig?> config() async {
+    final repo = await _db.getSetting(_kRepo);
+    final token = await _db.getSetting(_kToken);
+    if (repo == null || token == null) return null;
+    return GithubConfig(
+      repo: repo,
+      token: token,
+      branch: await _db.getSetting(_kBranch) ?? 'main',
+      path: await _db.getSetting(_kPath) ?? defaultPath,
+    );
+  }
+
+  /// Acepta "usuario/repo" o la URL completa del repositorio.
+  static String? parseRepo(String input) {
+    var s = input.trim().replaceAll(RegExp(r'\.git$'), '');
+    s = s.replaceFirst(RegExp(r'^(https?://)?(www\.)?github\.com/'), '');
+    final parts = s.split('/').where((p) => p.isNotEmpty).toList();
+    if (parts.length < 2) return null;
+    final ok = RegExp(r'^[A-Za-z0-9_.-]+$');
+    if (!ok.hasMatch(parts[0]) || !ok.hasMatch(parts[1])) return null;
+    return '${parts[0]}/${parts[1]}';
+  }
+
+  /// Verifica el token y el repositorio (debe ser privado y con permiso de escritura) y
+  /// guarda la conexión. Devuelve el archivo que ya haya en GitHub, si existe.
+  Future<RemoteFile?> connect({required String repo, required String token}) async {
+    final name = parseRepo(repo);
+    if (name == null) throw const GithubException('Escribe el repositorio como usuario/repositorio.');
+    final t = token.trim();
+    if (t.isEmpty) throw const GithubException('Pega el token de acceso.');
+
+    final res = await _send('GET', 'repos/$name', token: t);
+    if (res.statusCode == 404) {
+      throw const GithubException(
+          'No encuentro el repositorio. Revisa el nombre y que el token tenga acceso a él.');
+    }
+    _check(res);
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (body['private'] != true) {
+      throw const GithubException(
+          'Ese repositorio es público: cualquiera vería tus finanzas. Usa uno privado.');
+    }
+    final perms = (body['permissions'] as Map?) ?? const {};
+    if (perms['push'] == false) {
+      throw const GithubException('El token no tiene permiso para escribir (Contents: lectura y escritura).');
+    }
+
+    final previous = await config();
+    final sameTarget = previous?.repo == name;
+    await _db.setSetting(_kRepo, name);
+    await _db.setSetting(_kToken, t);
+    await _db.setSetting(_kBranch, body['default_branch'] as String? ?? 'main');
+    await _db.setSetting(_kPath, defaultPath);
+    if (!sameTarget) await _clearSyncState();
+    return fetchRemote();
+  }
+
+  Future<void> disconnect() async {
+    for (final k in [_kRepo, _kToken, _kBranch, _kPath]) {
+      await _db.deleteSetting(k);
+    }
+    await _clearSyncState();
+  }
+
+  Future<void> _clearSyncState() async {
+    for (final k in [_kSha, _kHash, _kSyncedAt]) {
+      await _db.deleteSetting(k);
+    }
+  }
+
+  // ------------------------------------------------------------ estado
+
+  Future<LocalSyncStatus> localStatus() async {
+    final cfg = await config();
+    if (cfg == null) return const LocalSyncStatus();
+    final syncedAt = DateTime.tryParse(await _db.getSetting(_kSyncedAt) ?? '');
+    final hash = await _db.getSetting(_kHash);
+    return LocalSyncStatus(
+      config: cfg,
+      syncedAt: syncedAt,
+      hasLocalChanges: hash != await _localHash(),
+    );
+  }
+
+  /// `true` si en GitHub hay una versión distinta a la última que este dispositivo
+  /// guardó o trajo (por ejemplo, se guardó desde el celular).
+  Future<bool> remoteIsNewer() async {
+    final cfg = await config();
+    if (cfg == null) return false;
+    final sha = await _remoteSha(cfg);
+    if (sha == null) return false;
+    return sha != await _db.getSetting(_kSha);
+  }
+
+  Future<String> _localHash([Map<String, dynamic>? exported]) async {
+    final tables = (exported ?? await _backup.exportJson())['tables'];
+    return sha256.convert(utf8.encode(jsonEncode(tables))).toString();
+  }
+
+  // ------------------------------------------------------------ guardar / traer
+
+  /// Hace un commit con los datos actuales. Si GitHub tiene una versión que este
+  /// dispositivo no conoce lanza [GithubConflict], salvo que [overwrite] sea `true`.
+  Future<SaveResult> save({bool overwrite = false, DateTime? now}) async {
+    final cfg = await _requireConfig();
+    final exported = await _backup.exportJson(now: now);
+    final hash = await _localHash(exported);
+    var sha = await _db.getSetting(_kSha);
+
+    if (overwrite) {
+      sha = await _remoteSha(cfg);
+    } else if (sha == null) {
+      final remote = await fetchRemote();
+      if (remote != null) throw GithubConflict(remote);
+    } else if (hash == await _db.getSetting(_kHash) && await _remoteSha(cfg) == sha) {
+      return SaveResult.unchanged;
+    }
+
+    final content = utf8.encode(const JsonEncoder.withIndent(' ').convert(exported));
+    final res = await _send('PUT', _contentsPath(cfg), token: cfg.token, body: {
+      'message': await _commitMessage(now ?? DateTime.now()),
+      'content': base64Encode(content),
+      'branch': cfg.branch,
+      'sha': ?sha,
+    });
+    if (res.statusCode == 409 || (res.statusCode == 422 && res.body.contains('sha'))) {
+      throw GithubConflict(await fetchRemote());
+    }
+    _check(res);
+    final newSha = ((jsonDecode(res.body) as Map)['content'] as Map)['sha'] as String;
+    await _markSynced(newSha, hash, now);
+    return SaveResult.saved;
+  }
+
+  /// Reemplaza los datos de este dispositivo por los que hay en GitHub.
+  Future<BackupInfo> pull({DateTime? now}) async {
+    final remote = await fetchRemote();
+    if (remote == null) throw const GithubException('Aún no hay datos guardados en GitHub.');
+    final json = _backup.decode(remote.bytes);
+    await _backup.importJson(json);
+    await _markSynced(remote.sha, await _localHash(), now);
+    return remote.info;
+  }
+
+  Future<void> _markSynced(String sha, String hash, DateTime? now) async {
+    await _db.setSetting(_kSha, sha);
+    await _db.setSetting(_kHash, hash);
+    await _db.setSetting(_kSyncedAt, (now ?? DateTime.now()).toIso8601String());
+  }
+
+  Future<String> _commitMessage(DateTime now) async {
+    final open = await (_db.select(_db.periods)..where((p) => p.status.equals('open'))).getSingleOrNull();
+    final when = DateFormat('d MMM yyyy HH:mm', 'es').format(now);
+    return 'Guardado $when${open == null ? '' : ' · ${YearMonth(open.year, open.month).label}'}';
+  }
+
+  // ------------------------------------------------------------ API de GitHub
+
+  Future<GithubConfig> _requireConfig() async {
+    final cfg = await config();
+    if (cfg == null) throw const GithubException('Primero conecta tu repositorio de GitHub.');
+    return cfg;
+  }
+
+  String _contentsPath(GithubConfig cfg) => 'repos/${cfg.repo}/contents/${cfg.path}';
+
+  Future<String?> _remoteSha(GithubConfig cfg) async {
+    final res = await _send('GET', '${_contentsPath(cfg)}?ref=${Uri.encodeQueryComponent(cfg.branch)}',
+        token: cfg.token, accept: 'application/vnd.github.object+json');
+    if (res.statusCode == 404) return null;
+    _check(res);
+    return (jsonDecode(res.body) as Map)['sha'] as String?;
+  }
+
+  /// Descarga el archivo de datos de GitHub, o `null` si aún no existe.
+  Future<RemoteFile?> fetchRemote() async {
+    final cfg = await _requireConfig();
+    final res = await _send('GET', '${_contentsPath(cfg)}?ref=${Uri.encodeQueryComponent(cfg.branch)}',
+        token: cfg.token);
+    if (res.statusCode == 404) return null;
+    _check(res);
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    final sha = body['sha'] as String;
+    var content = (body['content'] as String? ?? '').replaceAll(RegExp(r'\s'), '');
+    if (content.isEmpty && (body['size'] as int? ?? 0) > 0) {
+      // Archivos de más de 1 MB: la API de contenidos no los incluye; se piden como blob.
+      final blob = await _send('GET', 'repos/${cfg.repo}/git/blobs/$sha', token: cfg.token);
+      _check(blob);
+      content = ((jsonDecode(blob.body) as Map)['content'] as String).replaceAll(RegExp(r'\s'), '');
+    }
+    final bytes = base64Decode(content);
+    final BackupInfo info;
+    try {
+      info = _backup.inspect(_backup.decode(bytes));
+    } on FormatException catch (e) {
+      throw GithubException('El archivo en GitHub no es válido: ${e.message}');
+    }
+    return RemoteFile(sha: sha, bytes: bytes, info: info);
+  }
+
+  Future<http.Response> _send(String method, String path,
+      {required String token, Map<String, dynamic>? body, String accept = 'application/vnd.github+json'}) async {
+    final req = http.Request(method, Uri.parse('https://api.github.com/$path'))
+      ..headers.addAll({
+        'Authorization': 'Bearer $token',
+        'Accept': accept,
+        'X-GitHub-Api-Version': '2022-11-28',
+        if (body != null) 'Content-Type': 'application/json',
+      });
+    if (body != null) req.body = jsonEncode(body);
+    try {
+      return await http.Response.fromStream(await _client.send(req));
+    } on Object {
+      throw const GithubException('No hay conexión con GitHub. Revisa tu internet.');
+    }
+  }
+
+  void _check(http.Response res) {
+    if (res.statusCode >= 200 && res.statusCode < 300) return;
+    throw GithubException(switch (res.statusCode) {
+      401 => 'El token no es válido o ya expiró. Crea uno nuevo y vuelve a conectar.',
+      403 || 429 when res.headers['x-ratelimit-remaining'] == '0' =>
+        'GitHub limitó las solicitudes por un rato. Intenta en unos minutos.',
+      403 => 'El token no tiene permiso sobre ese repositorio (Contents: lectura y escritura).',
+      404 => 'No se encontró el repositorio o el archivo en GitHub.',
+      _ => 'GitHub respondió con un error (${res.statusCode}).',
+    });
+  }
+}

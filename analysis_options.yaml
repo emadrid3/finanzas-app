@@ -1,0 +1,24 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - "**/*.g.dart"
+    - flutter/**
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+  errors:
+    # Flutter 3.47+ marca `package:flutter/material.dart` como obsoleto en favor de
+    # `package:material_ui`. flutter_localizations, go_router y fl_chart siguen usando
+    # flutter/material, y mezclar ambas librerías rompe la localización (tipos distintos
+    # de MaterialLocalizations). Se migra cuando el ecosistema lo haga.
+    deprecated_member_use: ignore
+
+linter:
+  rules:
+    prefer_single_quotes: true
+    prefer_const_constructors: true
+    prefer_final_locals: true
+    directives_ordering: true
+    require_trailing_commas: false
