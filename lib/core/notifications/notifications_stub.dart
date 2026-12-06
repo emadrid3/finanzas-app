@@ -10,3 +10,13 @@ Future<void> showNotification({required String title, required String body, requ
 String? readLocal(String key) => null;
 
 void writeLocal(String key, String value) {}
+
+bool get pushSupported => false;
+
+Future<Map<String, dynamic>?> currentPushSubscription() async => null;
+
+Future<Map<String, dynamic>> subscribePush(String vapidPublicKey) => throw UnsupportedError('push');
+
+Future<void> unsubscribePush() async {}
+
+String deviceLabel() => 'Dispositivo';

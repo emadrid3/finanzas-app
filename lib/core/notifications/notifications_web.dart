@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
@@ -56,3 +57,59 @@ Future<void> showNotification({required String title, required String body, requ
 String? readLocal(String key) => web.window.localStorage.getItem(key);
 
 void writeLocal(String key, String value) => web.window.localStorage.setItem(key, value);
+
+bool get pushSupported =>
+    globalContext.has('PushManager') && web.window.navigator.has('serviceWorker') && !(_isIos && !_isInstalled);
+
+/// Suscripción Web Push de este navegador (JSON con endpoint y claves), o `null`.
+Future<Map<String, dynamic>?> currentPushSubscription() async {
+  if (!pushSupported) return null;
+  final reg = await _registration();
+  final sub = await reg?.pushManager.getSubscription().toDart;
+  return sub == null ? null : _toJson(sub);
+}
+
+Future<Map<String, dynamic>> subscribePush(String vapidPublicKey) async {
+  final reg = await _registration();
+  if (reg == null) throw StateError('Este navegador no permite avisos con la app cerrada.');
+  final key = base64Url.decode(base64Url.normalize(vapidPublicKey));
+  final sub = await reg.pushManager
+      .subscribe(web.PushSubscriptionOptionsInit(userVisibleOnly: true, applicationServerKey: key.toJS))
+      .toDart;
+  return _toJson(sub);
+}
+
+Future<void> unsubscribePush() async {
+  final reg = await _registration();
+  final sub = await reg?.pushManager.getSubscription().toDart;
+  await sub?.unsubscribe().toDart;
+}
+
+Map<String, dynamic> _toJson(web.PushSubscription sub) {
+  final json = (globalContext['JSON']! as JSObject).callMethod<JSString>('stringify'.toJS, sub).toDart;
+  return jsonDecode(json) as Map<String, dynamic>;
+}
+
+/// Nombre corto del dispositivo para la lista de suscripciones ("iPhone", "Mac · Chrome").
+String deviceLabel() {
+  final ua = web.window.navigator.userAgent;
+  final os = RegExp('iPhone').hasMatch(ua)
+      ? 'iPhone'
+      : _isIos
+          ? 'iPad'
+          : ua.contains('Android')
+              ? 'Android'
+              : ua.contains('Windows')
+                  ? 'Windows'
+                  : ua.contains('Mac')
+                      ? 'Mac'
+                      : 'Navegador';
+  final browser = ua.contains('Edg/')
+      ? 'Edge'
+      : ua.contains('Firefox')
+          ? 'Firefox'
+          : ua.contains('Chrome') || ua.contains('CriOS')
+              ? 'Chrome'
+              : 'Safari';
+  return _isInstalled ? '$os · app' : '$os · $browser';
+}

@@ -50,8 +50,27 @@ class FakeGithub {
         return http.Response(jsonEncode({'content': {'sha': sha}}), 201);
       }
     }
+    // Otros archivos del repo (ej. suscripciones.json).
+    final other = RegExp(r'^/repos/yo/finanzas-datos/contents/(.+)$').firstMatch(path)?.group(1);
+    if (other != null) {
+      final file = files[other];
+      if (req.method == 'GET') {
+        if (file == null) return http.Response('{"message":"Not Found"}', 404);
+        return http.Response(jsonEncode({'sha': file.sha, 'size': 1, 'content': base64Encode(utf8.encode(file.text))}), 200);
+      }
+      if (req.method == 'PUT') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        if (body['sha'] != file?.sha) return http.Response('{"message":"sha does not match"}', 409);
+        final text = utf8.decode(base64Decode(body['content'] as String));
+        files[other] = (text: text, sha: sha1.convert(utf8.encode(text)).toString());
+        commits.add(body['message'] as String);
+        return http.Response(jsonEncode({'content': {'sha': files[other]!.sha}}), 201);
+      }
+    }
     return http.Response('{"message":"Not Found"}', 404);
   });
+
+  final files = <String, ({String text, String sha})>{};
 }
 
 void main() {
@@ -155,6 +174,30 @@ void main() {
     expect(jsonEncode(json), isNot(contains('github.')));
     await backup.importJson(json);
     expect((await sync.config())?.token, 'tok');
+    await db.close();
+  });
+
+  test('avisos con la app cerrada: cada dispositivo queda una vez en suscripciones.json', () async {
+    final gh = FakeGithub();
+    final (db, sync) = await device(gh);
+    await sync.connect(repo: 'yo/finanzas-datos', token: 'tok');
+    Map<String, dynamic> sub(String id) => {
+          'endpoint': 'https://push.example/$id',
+          'keys': {'p256dh': 'k$id', 'auth': 'a$id'},
+        };
+    List<dynamic> subs() => (jsonDecode(gh.files['suscripciones.json']!.text) as Map)['suscripciones'] as List;
+
+    await sync.saveSubscription(sub('iphone'), device: 'iPhone · app', now: DateTime.utc(2026, 12, 6, 15));
+    await sync.saveSubscription(sub('mac'), device: 'Mac · Chrome');
+    await sync.saveSubscription(sub('iphone'), device: 'iPhone · app'); // volver a activar: no duplica
+    expect(subs().map((s) => (s as Map)['dispositivo']), ['Mac · Chrome', 'iPhone · app']);
+    expect((subs().last as Map)['keys'], {'p256dh': 'kiphone', 'auth': 'aiphone'});
+    expect(gh.commits.first, 'Activar avisos · iPhone · app');
+
+    await sync.removeSubscription('https://push.example/mac', device: 'Mac · Chrome');
+    expect(subs().map((s) => (s as Map)['dispositivo']), ['iPhone · app']);
+    // datos.json no se tocó.
+    expect(gh.sha, isNull);
     await db.close();
   });
 }

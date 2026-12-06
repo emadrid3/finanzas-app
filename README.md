@@ -27,7 +27,7 @@ futuros.
 | **Cierre de mes** | Archiva el mes en el historial y abre el siguiente con un borrador editable: clona los fijos, avanza las cuotas, descarta las terminadas, reinicia los consumos de las bolsas. También avisa cuando el mes calendario ya terminó. |
 | **Quincenas** | Reparte el disponible entre Quincena 1 y 2 (o 50/50 con un toque), cada parte asociada a una cuenta. |
 | **Fechas de pago** | Cada gasto puede tener un día de pago (se repite cada mes y pasa al mes siguiente) o "Sin fecha límite". La tarjeta **Próximos pagos** cuenta los días desde hoy (reloj del dispositivo) y marca en rojo lo que vence en menos de 3 días o ya venció. |
-| **Notificaciones** | (Web) Avisa en el computador o en el iPhone los pagos pendientes que vencen en menos de 3 días o ya vencieron, con lo que falta por pagar ("Tc vence mañana · Faltan $250.000"). Una vez por pago y por día; se revisa al abrir la app, al volver a ella y al cambiar el día. Se activa en **Cuentas → Notificaciones de pagos**, que también tiene "Enviar notificación de prueba". En iPhone solo funciona con la app abierta desde el ícono de la pantalla de inicio (iOS 16.4+). Con la app cerrada no llegan avisos (haría falta un servidor de Web Push). |
+| **Notificaciones** | (Web) Avisa en el computador o en el iPhone los pagos pendientes que vencen en menos de 3 días o ya vencieron, con lo que falta por pagar ("Tc vence mañana · Faltan $250.000"). Una vez por pago y por día; se revisa al abrir la app, al volver a ella y al cambiar el día. Se activa en **Cuentas → Notificaciones de pagos**, que también tiene "Enviar notificación de prueba". En iPhone solo funciona con la app abierta desde el ícono de la pantalla de inicio (iOS 16.4+). **Con la app cerrada**: cada mañana (7:00 a. m. Colombia) GitHub Actions revisa el `datos.json` guardado en el repositorio privado y envía los avisos por Web Push a los dispositivos activados (ver *Avisos con la app cerrada*). |
 | **Meses** | Tabla con una línea por mes: estado (en curso / planeado / cerrado), ingresos, comprometido, disponible y por pagar. Permite cerrar, reabrir, abrir un mes planeado o devolver el mes en curso a planeado, sin borrar nada. Si ya hay un mes en curso, pregunta si cerrarlo o devolverlo a planeado. |
 | **Guardar en GitHub** | Conecta un repositorio **privado** con un token de acceso; cada "Guardar" hace un commit de `datos.json` con todos los datos. "Traer de GitHub" los descarga en otro dispositivo. Detecta versiones guardadas desde otro dispositivo y nunca las pisa sin preguntar; el historial de commits sirve para volver a cualquier versión. |
 | **Varias pestañas (Web)** | Todas las pestañas comparten la misma base. Si una pestaña tiene una versión anterior abierta, la nueva lo detecta y muestra un aviso para cerrarla y recargar (en vez de fallar al guardar); si la base quedó a medio actualizar, una pantalla explica qué hacer. |
@@ -175,6 +175,17 @@ Los datos son locales a cada dispositivo/navegador. Para tenerlos en todos lados
 
 El token se guarda solo en ese dispositivo (nunca en el código, en `datos.json` ni en las copias de
 seguridad). Las llamadas van directo del navegador a `api.github.com`; no hay servidor intermedio.
+
+### Avisos con la app cerrada
+
+Funcionan sin servidor propio, con GitHub Actions en el repositorio **privado** de datos:
+
+1. En la app: **Cuentas → Notificaciones de pagos → Activar notificaciones** y luego **Avisos con la app cerrada**. El dispositivo se suscribe (Web Push) y queda registrado en `suscripciones.json` del repo de datos; llega un aviso de confirmación.
+2. En el repo de datos, `.github/workflows/avisos.yml` (copia de `tool/avisos/avisos.yml`) corre todos los días a las 7:00 a. m., ejecuta `avisos/avisos.py` (copia de `tool/avisos/avisos.py`) sobre `datos.json` y envía los avisos. Quita solo los dispositivos que ya no los reciben.
+3. La clave privada VAPID vive solo como secreto `VAPID_PRIVATE_KEY` de ese repo; la pública está en `lib/core/notifications/push_config.dart`.
+4. Prueba manual: en GitHub, *Actions → Avisos de pagos → Run workflow* (con "prueba" marcado envía una notificación de ejemplo a todos los dispositivos).
+
+Los avisos usan lo **último guardado en GitHub**: después de marcar pagos o abonos, guarda (la app lo recuerda si hay cambios sin guardar). En iPhone requiere iOS 16.4+ y la app abierta desde el ícono de la pantalla de inicio.
 
 ## Despliegue Web
 

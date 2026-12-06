@@ -4,12 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/budget/domain/payment_alerts.dart';
 import '../di/providers.dart';
+import '../sync/github_sync_section.dart';
+import '../sync/github_sync_service.dart';
 import '../widgets/common.dart';
 import 'notification_access.dart';
 import 'notifications_platform.dart' as platform;
+import 'push_config.dart';
 
 const _enabledKey = 'notif.enabled';
 const _sentKey = 'notif.sent';
+const _pushKey = 'push.endpoint'; // endpoint ya registrado en GitHub
 
 /// Permiso de notificaciones de este navegador.
 final notificationAccessProvider =
@@ -178,12 +182,13 @@ class NotificationsSection extends ConsumerWidget {
             label: const Text('Enviar notificación de prueba'),
           ),
       ]),
+      if (access == NotificationAccess.granted && platform.pushSupported) const _ClosedAppPush(),
       if (access == NotificationAccess.granted)
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Text(
-            'Se revisa al abrir la app, al volver a ella y al cambiar el día; cada pago se avisa una vez por día. '
-            'Con la app completamente cerrada no llegan avisos.',
+            'Con la app abierta se revisa al abrirla, al volver a ella y al cambiar el día; '
+            'cada pago se avisa una vez por día.',
             style: t.bodySmall,
           ),
         ),
@@ -197,6 +202,96 @@ class NotificationsSection extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: body),
       ),
+    );
+  }
+}
+
+/// ¿Este dispositivo recibe avisos con la app cerrada? (suscrito y registrado en GitHub)
+final closedAppPushProvider = AsyncNotifierProvider<ClosedAppPushNotifier, bool>(ClosedAppPushNotifier.new);
+
+class ClosedAppPushNotifier extends AsyncNotifier<bool> {
+  @override
+  Future<bool> build() async {
+    final sub = await platform.currentPushSubscription();
+    return sub != null && sub['endpoint'] == platform.readLocal(_pushKey);
+  }
+
+  Future<void> enable() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() async {
+      final sub = await platform.subscribePush(vapidPublicKey);
+      await ref.read(githubSyncProvider).saveSubscription(sub, device: platform.deviceLabel());
+      platform.writeLocal(_pushKey, sub['endpoint'] as String);
+      return true;
+    });
+  }
+
+  Future<void> disable() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() async {
+      final sub = await platform.currentPushSubscription();
+      if (sub != null) {
+        await ref.read(githubSyncProvider).removeSubscription(sub['endpoint'] as String, device: platform.deviceLabel());
+      }
+      await platform.unsubscribePush();
+      platform.writeLocal(_pushKey, '');
+      return false;
+    });
+  }
+}
+
+class _ClosedAppPush extends ConsumerWidget {
+  const _ClosedAppPush();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(githubStatusProvider).value;
+    final push = ref.watch(closedAppPushProvider);
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final connected = status?.connected ?? false;
+    final on = push.value ?? false;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Divider(),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Avisos con la app cerrada'),
+          subtitle: Text(connected
+              ? 'Cada mañana (7:00 a. m.) GitHub revisa lo último que guardaste y te avisa en este dispositivo.'
+              : 'Primero conecta "Guardar en GitHub" (abajo): desde ahí se envían los avisos.'),
+          value: on,
+          onChanged: !connected || push.isLoading
+              ? null
+              : (v) async {
+                  final n = ref.read(closedAppPushProvider.notifier);
+                  await (v ? n.enable() : n.disable());
+                  final r = ref.read(closedAppPushProvider);
+                  if (!context.mounted) return;
+                  final msg = r.hasError
+                      ? 'No se pudo: ${r.error is GithubException ? (r.error! as GithubException).message : r.error}'
+                      : v
+                          ? 'Listo. En uno o dos minutos te llega un aviso de confirmación (puedes cerrar la app).'
+                          : 'Avisos con la app cerrada desactivados en este dispositivo.';
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+                },
+        ),
+        if (push.isLoading) const LinearProgressIndicator(),
+        if (on && (status?.hasLocalChanges ?? false))
+          Row(children: [
+            Icon(Icons.cloud_upload_outlined, size: 18, color: scheme.error),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Tienes cambios sin guardar en GitHub: el aviso de la mañana no los verá '
+                '(por ejemplo, un pago ya hecho). Toca la nube de arriba para guardar.',
+                style: t.bodySmall?.copyWith(color: scheme.error),
+              ),
+            ),
+          ]),
+      ]),
     );
   }
 }

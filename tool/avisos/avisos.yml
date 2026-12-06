@@ -1,0 +1,47 @@
+# Copiar a .github/workflows/avisos.yml del repositorio PRIVADO de datos, junto con
+# avisos/avisos.py. Necesita el secreto VAPID_PRIVATE_KEY (clave privada VAPID en PEM).
+name: Avisos de pagos
+
+on:
+  schedule:
+    - cron: '0 12 * * *' # 7:00 a. m. en Colombia (GitHub puede retrasarlo unos minutos)
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: 'Enviar una notificación de prueba a todos los dispositivos'
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths: [suscripciones.json] # confirmación al activar un dispositivo nuevo
+
+permissions:
+  contents: write
+
+concurrency: avisos
+
+jobs:
+  avisos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pywebpush==2.5.0
+      - name: Enviar avisos
+        env:
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+        run: |
+          MODE=""
+          if [ "${{ github.event_name }}" = "push" ]; then MODE="--nuevas"; fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.prueba }}" = "true" ]; then MODE="--prueba"; fi
+          python avisos/avisos.py $MODE
+      - name: Quitar dispositivos que ya no reciben avisos
+        run: |
+          if [ -f suscripciones.json ] && ! git diff --quiet -- suscripciones.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Quitar suscripciones vencidas" -- suscripciones.json
+            git push
+          fi

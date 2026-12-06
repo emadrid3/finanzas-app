@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../backup/backup_service.dart';
 import '../database/app_database.dart';
+import '../notifications/push_config.dart';
 import '../utils/year_month.dart';
 
 /// Error de sincronización con un mensaje listo para mostrar.
@@ -226,6 +227,64 @@ class GithubSyncService {
     final open = await (_db.select(_db.periods)..where((p) => p.status.equals('open'))).getSingleOrNull();
     final when = DateFormat('d MMM yyyy HH:mm', 'es').format(now);
     return 'Guardado $when${open == null ? '' : ' · ${YearMonth(open.year, open.month).label}'}';
+  }
+
+  // ------------------------------------------------- Suscripciones a avisos
+
+  /// Agrega (o actualiza) este dispositivo en el archivo de suscripciones del repo de
+  /// datos. El aviso diario lo envía GitHub Actions desde ese repo.
+  Future<void> saveSubscription(Map<String, dynamic> subscription, {required String device, DateTime? now}) =>
+      _updateJsonFile(subscriptionsPath, 'Activar avisos · $device', (doc) {
+        final list = [
+          for (final s in (doc['suscripciones'] as List? ?? const []))
+            if ((s as Map)['endpoint'] != subscription['endpoint']) s,
+        ];
+        list.add({
+          'endpoint': subscription['endpoint'],
+          'keys': subscription['keys'],
+          'dispositivo': device,
+          'creada': (now ?? DateTime.now()).toUtc().toIso8601String(),
+        });
+        return {...doc, 'suscripciones': list};
+      });
+
+  Future<void> removeSubscription(String endpoint, {required String device}) =>
+      _updateJsonFile(subscriptionsPath, 'Desactivar avisos · $device', (doc) => {
+            ...doc,
+            'suscripciones': [
+              for (final s in (doc['suscripciones'] as List? ?? const []))
+                if ((s as Map)['endpoint'] != endpoint) s,
+            ],
+          });
+
+  /// Lee, modifica y guarda un JSON pequeño del repo; reintenta si alguien lo cambió
+  /// entre tanto (otro dispositivo, o el robot que limpia suscripciones vencidas).
+  Future<void> _updateJsonFile(
+      String path, String message, Map<String, dynamic> Function(Map<String, dynamic>) change) async {
+    final cfg = await _requireConfig();
+    final url = 'repos/${cfg.repo}/contents/$path';
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final get = await _send('GET', '$url?ref=${Uri.encodeQueryComponent(cfg.branch)}', token: cfg.token);
+      String? sha;
+      var doc = <String, dynamic>{};
+      if (get.statusCode != 404) {
+        _check(get);
+        final body = jsonDecode(get.body) as Map<String, dynamic>;
+        sha = body['sha'] as String;
+        doc = jsonDecode(utf8.decode(base64Decode((body['content'] as String).replaceAll(RegExp(r'\s'), ''))))
+            as Map<String, dynamic>;
+      }
+      final put = await _send('PUT', url, token: cfg.token, body: {
+        'message': message,
+        'content': base64Encode(utf8.encode(const JsonEncoder.withIndent(' ').convert(change(doc)))),
+        'branch': cfg.branch,
+        'sha': ?sha,
+      });
+      if (put.statusCode == 409 || (put.statusCode == 422 && put.body.contains('sha'))) continue;
+      _check(put);
+      return;
+    }
+    throw const GithubException('No se pudo actualizar GitHub: el archivo cambió varias veces. Intenta de nuevo.');
   }
 
   // ------------------------------------------------------------ API de GitHub
