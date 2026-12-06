@@ -43,7 +43,10 @@ class ResponsiveShell extends StatelessWidget {
             labelType: width >= 1100 ? NavigationRailLabelType.none : NavigationRailLabelType.all,
             leading: Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Icon(Icons.account_balance, color: Theme.of(context).colorScheme.primary, size: 32),
+              child: Tooltip(
+                message: 'Finanzas personales',
+                child: Image.asset('assets/brand/logo.png', width: 40, height: 40, filterQuality: FilterQuality.medium),
+              ),
             ),
             destinations: [
               for (final d in _destinations)

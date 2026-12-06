@@ -72,6 +72,7 @@ flutter:
   assets:
     # historico.json (datos personales) es opcional y no se sube al repositorio.
     - assets/seed/
+    - assets/brand/logo.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:
