@@ -50,6 +50,7 @@ class DriftBudgetRepository implements BudgetRepository {
         ruleId: r.ruleId,
         percentOfIncome: r.percentOfIncome,
         dueDay: r.dueDay,
+        settledFromAmount: r.settledFromAmount,
       );
 
   static Movement _movement(MovementRow r) => Movement(
@@ -255,6 +256,28 @@ class DriftBudgetRepository implements BudgetRepository {
   @override
   Future<void> setItemPaid(int id, bool paid) =>
       (_db.update(_db.budgetItems)..where((t) => t.id.equals(id))).write(BudgetItemsCompanion(isPaid: Value(paid)));
+
+  @override
+  Future<void> settleItem(int id, int totalPaid) => _db.transaction(() async {
+        final row = await (_db.select(_db.budgetItems)..where((t) => t.id.equals(id))).getSingle();
+        await (_db.update(_db.budgetItems)..where((t) => t.id.equals(id))).write(BudgetItemsCompanion(
+          settledFromAmount: Value(row.settledFromAmount ?? row.plannedAmount),
+          plannedAmount: Value(totalPaid),
+          isPaid: const Value(true),
+        ));
+      });
+
+  @override
+  Future<void> unsettleItem(int id) => _db.transaction(() async {
+        final row = await (_db.select(_db.budgetItems)..where((t) => t.id.equals(id))).getSingle();
+        if (row.settledFromAmount == null) return;
+        await (_db.update(_db.budgetItems)..where((t) => t.id.equals(id))).write(BudgetItemsCompanion(
+          plannedAmount: Value(row.settledFromAmount!),
+          settledFromAmount: const Value(null),
+          isPaid: const Value(false),
+        ));
+        await _syncPaidFromPayments(id); // si los abonos cubren la cuota, sigue pagada
+      });
 
   @override
   Future<void> saveMovement(Movement m) async {

@@ -26,6 +26,13 @@ abstract interface class BudgetRepository {
   Future<void> deleteItem(int id);
   Future<void> setItemPaid(int id, bool paid);
 
+  /// Compra en cuotas pagada por completo este mes: el rubro queda pagado por
+  /// [totalPaid] y deja de pasar a los meses siguientes.
+  Future<void> settleItem(int id, int totalPaid);
+
+  /// Deshace [settleItem]: vuelve el valor de la cuota y a pendiente.
+  Future<void> unsettleItem(int id);
+
   Future<void> saveMovement(Movement movement);
   Future<void> deleteMovement(int id);
 

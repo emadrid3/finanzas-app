@@ -22,6 +22,7 @@ futuros.
 | **Resumen** | El mes en curso: Ingresos, Gastos comprometidos y **Disponible = Ingresos − Comprometido**, recalculado en tiempo real. |
 | **Presupuesto mensual** | Ingresos, gastos fijos (con check de pagado y cuotas `11/24`), otros gastos/suscripciones y ahorros — los mismos bloques del Excel original. Cualquier rubro puede calcularse como **% de los ingresos**: el **Diezmo es siempre el 10 %** y se recalcula al cambiar los ingresos (los meses cerrados conservan el valor histórico). |
 | **Pendiente por pagar** | Total de lo que falta pagar en el mes, **bolsas incluidas**: baja al marcar un rubro como pagado, con cada **abono** y con cada consumo registrado en una bolsa (barra de avance y conteo "n de m completos"). |
+| **Compras en cuotas** | Un gasto "Cuota 1/4" pasa solo a los meses siguientes (2/4, 3/4, 4/4) y desaparece al terminar; la fila dice hasta cuándo va ("termina en Marzo 2027"). Los meses ya planeados se ponen al día al guardar el gasto y al abrirlos. **Pagar todo lo que falta** lo deja pagado y terminado en el mes actual ("Pagada por completo, iba en la cuota 1/4") y lo quita de los meses siguientes; se puede deshacer. |
 | **Abonos** | Pagos parciales a un gasto (ej. $100.000 de los $350.000 de la tarjeta), con fecha y cuenta. La fila muestra "Abonado $X · faltan $Y"; el gasto queda pagado solo al completar el valor y vuelve a pendiente si se borra un abono. Distinto de las **cuotas** (`3 de 12`), que son números de cuota, no pesos, y avanzan solas cada mes. |
 | **Bolsas de gasto** | Tope mensual por categoría (ej. Gasolina $300.000) y consumos parciales con fecha; muestra saldo, % consumido e historial con saldo corrido. **Ajustar tope** permite subirlo/bajarlo o agregar un monto, mostrando antes el efecto en el disponible del mes. |
 | **Cierre de mes** | Archiva el mes en el historial y abre el siguiente con un borrador editable: clona los fijos, avanza las cuotas, descarta las terminadas, reinicia los consumos de las bolsas. También avisa cuando el mes calendario ya terminó. |
@@ -188,6 +189,11 @@ Funcionan sin servidor propio, con GitHub Actions en el repositorio **privado** 
 4. Prueba manual: en GitHub, *Actions → Avisos de pagos → Run workflow* (con "prueba" marcado envía una notificación de ejemplo a todos los dispositivos).
 
 Los avisos usan lo **último guardado en GitHub**: después de marcar pagos o abonos, guarda (la app lo recuerda si hay cambios sin guardar). En iPhone requiere iOS 16.4+ y la app abierta desde el ícono de la pantalla de inicio.
+
+## Ramas y pull requests
+
+`main` (producción, se despliega) y `develop` (integración) están protegidas: todo cambio entra
+por PR con la CI en verde. Ver [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Despliegue Web
 

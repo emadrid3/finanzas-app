@@ -81,6 +81,10 @@ class BudgetItems extends Table {
   RealColumn get percentOfIncome => real().nullable()();
 
   /// Día del mes en que vence el pago (1–31); `null` = sin fecha límite. Esquema v3.
+  /// Compra en cuotas pagada por completo antes de terminar: guarda el valor de la cuota
+  /// (el rubro queda con lo pagado ese mes) y deja de pasar a los meses siguientes.
+  /// `null` = no se ha liquidado. Esquema v4.
+  IntColumn get settledFromAmount => integer().nullable()();
   IntColumn get dueDay => integer().nullable()();
   IntColumn get ruleId => integer().nullable().references(
     RecurringRules,
@@ -170,7 +174,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -184,6 +188,9 @@ class AppDatabase extends _$AppDatabase {
       if (from < 3) {
         await m.addColumn(budgetItems, budgetItems.dueDay);
         await m.addColumn(recurringRules, recurringRules.dueDay);
+      }
+      if (from < 4) {
+        await m.addColumn(budgetItems, budgetItems.settledFromAmount);
       }
     },
     beforeOpen: (details) async {

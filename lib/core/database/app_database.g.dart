@@ -2276,6 +2276,17 @@ class $BudgetItemsTable extends BudgetItems
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _settledFromAmountMeta = const VerificationMeta(
+    'settledFromAmount',
+  );
+  @override
+  late final GeneratedColumn<int> settledFromAmount = GeneratedColumn<int>(
+    'settled_from_amount',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _dueDayMeta = const VerificationMeta('dueDay');
   @override
   late final GeneratedColumn<int> dueDay = GeneratedColumn<int>(
@@ -2311,6 +2322,7 @@ class $BudgetItemsTable extends BudgetItems
     countsInTotal,
     sortOrder,
     percentOfIncome,
+    settledFromAmount,
     dueDay,
     ruleId,
   ];
@@ -2418,6 +2430,15 @@ class $BudgetItemsTable extends BudgetItems
         ),
       );
     }
+    if (data.containsKey('settled_from_amount')) {
+      context.handle(
+        _settledFromAmountMeta,
+        settledFromAmount.isAcceptableOrUnknown(
+          data['settled_from_amount']!,
+          _settledFromAmountMeta,
+        ),
+      );
+    }
     if (data.containsKey('due_day')) {
       context.handle(
         _dueDayMeta,
@@ -2487,6 +2508,10 @@ class $BudgetItemsTable extends BudgetItems
         DriftSqlType.double,
         data['${effectivePrefix}percent_of_income'],
       ),
+      settledFromAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}settled_from_amount'],
+      ),
       dueDay: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}due_day'],
@@ -2522,6 +2547,10 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
   final double? percentOfIncome;
 
   /// Día del mes en que vence el pago (1–31); `null` = sin fecha límite. Esquema v3.
+  /// Compra en cuotas pagada por completo antes de terminar: guarda el valor de la cuota
+  /// (el rubro queda con lo pagado ese mes) y deja de pasar a los meses siguientes.
+  /// `null` = no se ha liquidado. Esquema v4.
+  final int? settledFromAmount;
   final int? dueDay;
   final int? ruleId;
   const BudgetItemRow({
@@ -2537,6 +2566,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
     required this.countsInTotal,
     required this.sortOrder,
     this.percentOfIncome,
+    this.settledFromAmount,
     this.dueDay,
     this.ruleId,
   });
@@ -2562,6 +2592,9 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
     map['sort_order'] = Variable<int>(sortOrder);
     if (!nullToAbsent || percentOfIncome != null) {
       map['percent_of_income'] = Variable<double>(percentOfIncome);
+    }
+    if (!nullToAbsent || settledFromAmount != null) {
+      map['settled_from_amount'] = Variable<int>(settledFromAmount);
     }
     if (!nullToAbsent || dueDay != null) {
       map['due_day'] = Variable<int>(dueDay);
@@ -2594,6 +2627,9 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
       percentOfIncome: percentOfIncome == null && nullToAbsent
           ? const Value.absent()
           : Value(percentOfIncome),
+      settledFromAmount: settledFromAmount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(settledFromAmount),
       dueDay: dueDay == null && nullToAbsent
           ? const Value.absent()
           : Value(dueDay),
@@ -2621,6 +2657,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
       countsInTotal: serializer.fromJson<bool>(json['countsInTotal']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       percentOfIncome: serializer.fromJson<double?>(json['percentOfIncome']),
+      settledFromAmount: serializer.fromJson<int?>(json['settledFromAmount']),
       dueDay: serializer.fromJson<int?>(json['dueDay']),
       ruleId: serializer.fromJson<int?>(json['ruleId']),
     );
@@ -2641,6 +2678,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
       'countsInTotal': serializer.toJson<bool>(countsInTotal),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'percentOfIncome': serializer.toJson<double?>(percentOfIncome),
+      'settledFromAmount': serializer.toJson<int?>(settledFromAmount),
       'dueDay': serializer.toJson<int?>(dueDay),
       'ruleId': serializer.toJson<int?>(ruleId),
     };
@@ -2659,6 +2697,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
     bool? countsInTotal,
     int? sortOrder,
     Value<double?> percentOfIncome = const Value.absent(),
+    Value<int?> settledFromAmount = const Value.absent(),
     Value<int?> dueDay = const Value.absent(),
     Value<int?> ruleId = const Value.absent(),
   }) => BudgetItemRow(
@@ -2680,6 +2719,9 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
     percentOfIncome: percentOfIncome.present
         ? percentOfIncome.value
         : this.percentOfIncome,
+    settledFromAmount: settledFromAmount.present
+        ? settledFromAmount.value
+        : this.settledFromAmount,
     dueDay: dueDay.present ? dueDay.value : this.dueDay,
     ruleId: ruleId.present ? ruleId.value : this.ruleId,
   );
@@ -2707,6 +2749,9 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
       percentOfIncome: data.percentOfIncome.present
           ? data.percentOfIncome.value
           : this.percentOfIncome,
+      settledFromAmount: data.settledFromAmount.present
+          ? data.settledFromAmount.value
+          : this.settledFromAmount,
       dueDay: data.dueDay.present ? data.dueDay.value : this.dueDay,
       ruleId: data.ruleId.present ? data.ruleId.value : this.ruleId,
     );
@@ -2727,6 +2772,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
           ..write('countsInTotal: $countsInTotal, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('percentOfIncome: $percentOfIncome, ')
+          ..write('settledFromAmount: $settledFromAmount, ')
           ..write('dueDay: $dueDay, ')
           ..write('ruleId: $ruleId')
           ..write(')'))
@@ -2747,6 +2793,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
     countsInTotal,
     sortOrder,
     percentOfIncome,
+    settledFromAmount,
     dueDay,
     ruleId,
   );
@@ -2766,6 +2813,7 @@ class BudgetItemRow extends DataClass implements Insertable<BudgetItemRow> {
           other.countsInTotal == this.countsInTotal &&
           other.sortOrder == this.sortOrder &&
           other.percentOfIncome == this.percentOfIncome &&
+          other.settledFromAmount == this.settledFromAmount &&
           other.dueDay == this.dueDay &&
           other.ruleId == this.ruleId);
 }
@@ -2783,6 +2831,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
   final Value<bool> countsInTotal;
   final Value<int> sortOrder;
   final Value<double?> percentOfIncome;
+  final Value<int?> settledFromAmount;
   final Value<int?> dueDay;
   final Value<int?> ruleId;
   const BudgetItemsCompanion({
@@ -2798,6 +2847,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
     this.countsInTotal = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.percentOfIncome = const Value.absent(),
+    this.settledFromAmount = const Value.absent(),
     this.dueDay = const Value.absent(),
     this.ruleId = const Value.absent(),
   });
@@ -2814,6 +2864,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
     this.countsInTotal = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.percentOfIncome = const Value.absent(),
+    this.settledFromAmount = const Value.absent(),
     this.dueDay = const Value.absent(),
     this.ruleId = const Value.absent(),
   }) : periodId = Value(periodId),
@@ -2833,6 +2884,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
     Expression<bool>? countsInTotal,
     Expression<int>? sortOrder,
     Expression<double>? percentOfIncome,
+    Expression<int>? settledFromAmount,
     Expression<int>? dueDay,
     Expression<int>? ruleId,
   }) {
@@ -2849,6 +2901,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
       if (countsInTotal != null) 'counts_in_total': countsInTotal,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (percentOfIncome != null) 'percent_of_income': percentOfIncome,
+      if (settledFromAmount != null) 'settled_from_amount': settledFromAmount,
       if (dueDay != null) 'due_day': dueDay,
       if (ruleId != null) 'rule_id': ruleId,
     });
@@ -2867,6 +2920,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
     Value<bool>? countsInTotal,
     Value<int>? sortOrder,
     Value<double?>? percentOfIncome,
+    Value<int?>? settledFromAmount,
     Value<int?>? dueDay,
     Value<int?>? ruleId,
   }) {
@@ -2883,6 +2937,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
       countsInTotal: countsInTotal ?? this.countsInTotal,
       sortOrder: sortOrder ?? this.sortOrder,
       percentOfIncome: percentOfIncome ?? this.percentOfIncome,
+      settledFromAmount: settledFromAmount ?? this.settledFromAmount,
       dueDay: dueDay ?? this.dueDay,
       ruleId: ruleId ?? this.ruleId,
     );
@@ -2927,6 +2982,9 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
     if (percentOfIncome.present) {
       map['percent_of_income'] = Variable<double>(percentOfIncome.value);
     }
+    if (settledFromAmount.present) {
+      map['settled_from_amount'] = Variable<int>(settledFromAmount.value);
+    }
     if (dueDay.present) {
       map['due_day'] = Variable<int>(dueDay.value);
     }
@@ -2951,6 +3009,7 @@ class BudgetItemsCompanion extends UpdateCompanion<BudgetItemRow> {
           ..write('countsInTotal: $countsInTotal, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('percentOfIncome: $percentOfIncome, ')
+          ..write('settledFromAmount: $settledFromAmount, ')
           ..write('dueDay: $dueDay, ')
           ..write('ruleId: $ruleId')
           ..write(')'))
@@ -6630,6 +6689,7 @@ typedef $$BudgetItemsTableCreateCompanionBuilder =
       Value<bool> countsInTotal,
       Value<int> sortOrder,
       Value<double?> percentOfIncome,
+      Value<int?> settledFromAmount,
       Value<int?> dueDay,
       Value<int?> ruleId,
     });
@@ -6647,6 +6707,7 @@ typedef $$BudgetItemsTableUpdateCompanionBuilder =
       Value<bool> countsInTotal,
       Value<int> sortOrder,
       Value<double?> percentOfIncome,
+      Value<int?> settledFromAmount,
       Value<int?> dueDay,
       Value<int?> ruleId,
     });
@@ -6782,6 +6843,11 @@ class $$BudgetItemsTableFilterComposer
 
   ColumnFilters<double> get percentOfIncome => $composableBuilder(
     column: $table.percentOfIncome,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get settledFromAmount => $composableBuilder(
+    column: $table.settledFromAmount,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6944,6 +7010,11 @@ class $$BudgetItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get settledFromAmount => $composableBuilder(
+    column: $table.settledFromAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get dueDay => $composableBuilder(
     column: $table.dueDay,
     builder: (column) => ColumnOrderings(column),
@@ -7065,6 +7136,11 @@ class $$BudgetItemsTableAnnotationComposer
 
   GeneratedColumn<double> get percentOfIncome => $composableBuilder(
     column: $table.percentOfIncome,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get settledFromAmount => $composableBuilder(
+    column: $table.settledFromAmount,
     builder: (column) => column,
   );
 
@@ -7211,6 +7287,7 @@ class $$BudgetItemsTableTableManager
                 Value<bool> countsInTotal = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<double?> percentOfIncome = const Value.absent(),
+                Value<int?> settledFromAmount = const Value.absent(),
                 Value<int?> dueDay = const Value.absent(),
                 Value<int?> ruleId = const Value.absent(),
               }) => BudgetItemsCompanion(
@@ -7226,6 +7303,7 @@ class $$BudgetItemsTableTableManager
                 countsInTotal: countsInTotal,
                 sortOrder: sortOrder,
                 percentOfIncome: percentOfIncome,
+                settledFromAmount: settledFromAmount,
                 dueDay: dueDay,
                 ruleId: ruleId,
               ),
@@ -7243,6 +7321,7 @@ class $$BudgetItemsTableTableManager
                 Value<bool> countsInTotal = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<double?> percentOfIncome = const Value.absent(),
+                Value<int?> settledFromAmount = const Value.absent(),
                 Value<int?> dueDay = const Value.absent(),
                 Value<int?> ruleId = const Value.absent(),
               }) => BudgetItemsCompanion.insert(
@@ -7258,6 +7337,7 @@ class $$BudgetItemsTableTableManager
                 countsInTotal: countsInTotal,
                 sortOrder: sortOrder,
                 percentOfIncome: percentOfIncome,
+                settledFromAmount: settledFromAmount,
                 dueDay: dueDay,
                 ruleId: ruleId,
               ),
