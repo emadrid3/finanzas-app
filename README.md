@@ -189,6 +189,11 @@ Funcionan sin servidor propio, con GitHub Actions en el repositorio **privado** 
 
 Los avisos usan lo **último guardado en GitHub**: después de marcar pagos o abonos, guarda (la app lo recuerda si hay cambios sin guardar). En iPhone requiere iOS 16.4+ y la app abierta desde el ícono de la pantalla de inicio.
 
+## Ramas y pull requests
+
+`main` (producción, se despliega) y `develop` (integración) están protegidas: todo cambio entra
+por PR con la CI en verde. Ver [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Despliegue Web
 
 ### GitHub Pages
