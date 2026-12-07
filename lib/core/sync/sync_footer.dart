@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import 'github_sync_section.dart';
 import 'github_sync_service.dart';
+import 'sync_task.dart';
 
 /// Última versión de los datos en GitHub. Se vuelve a consultar al guardar/traer, al
 /// volver a la app y cada 5 minutos (ver [SyncFooter]).
@@ -103,7 +104,14 @@ class _SyncFooterState extends ConsumerState<SyncFooter> {
     } else {
       final v = version.value;
       final mine = status.version;
+      final task = ref.watch(syncTaskProvider);
       items = [
+        if (task?.running ?? false)
+          InkWell(
+            onTap: showSyncProgress,
+            child: item(Icons.sync, '${task!.kind == SyncKind.save ? 'Guardando en GitHub' : 'Trayendo de GitHub'}… ${task.percent} % · ver',
+                s: style?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600)),
+          ),
         if (version.isLoading && v == null)
           item(Icons.cloud_outlined, 'Consultando versión…')
         else if (version.hasError && v == null)

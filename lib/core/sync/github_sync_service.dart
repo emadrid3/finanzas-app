@@ -67,6 +67,20 @@ class LocalSyncStatus {
 
 enum SaveResult { saved, unchanged }
 
+/// Avance de guardar/traer: el porcentaje pasa a [from] y avanza solo hacia [to]
+/// mientras dura el paso (subir o bajar el archivo no informa su propio avance).
+typedef SyncProgress = void Function(double from, double to, String log);
+
+void _noProgress(double from, double to, String log) {}
+
+String _kb(int bytes) => bytes < 1024 ? '$bytes B' : '${(bytes / 1024).toStringAsFixed(0)} KB';
+
+String _contents(Map<String, dynamic> exported) {
+  final t = exported['tables'] as Map;
+  int n(String k) => (t[k] as List?)?.length ?? 0;
+  return '${n('periods')} meses, ${n('budget_items')} rubros, ${n('movements')} movimientos';
+}
+
 /// Guarda todos los datos como un archivo JSON en un repositorio **privado** de GitHub
 /// (un commit por guardado) y los trae de vuelta, usando la API de contenidos de GitHub.
 ///
@@ -197,22 +211,37 @@ class GithubSyncService {
 
   /// Hace un commit con los datos actuales. Si GitHub tiene una versión que este
   /// dispositivo no conoce lanza [GithubConflict], salvo que [overwrite] sea `true`.
-  Future<SaveResult> save({bool overwrite = false, DateTime? now}) async {
+  Future<SaveResult> save({bool overwrite = false, DateTime? now, SyncProgress progress = _noProgress}) async {
     final cfg = await _requireConfig();
+    progress(0.03, 0.2, 'Leyendo los datos de este dispositivo…');
     final exported = await _backup.exportJson(now: now);
+    progress(0.22, 0.28, 'Datos leídos: ${_contents(exported)}');
     final hash = await _localHash(exported);
     var sha = await _db.getSetting(_kSha);
 
+    progress(0.3, 0.45, 'Consultando la versión en GitHub (${cfg.repo})…');
     if (overwrite) {
       sha = await _remoteSha(cfg);
+      progress(0.46, 0.5, 'Se guardará encima de la versión de GitHub');
     } else if (sha == null) {
       final remote = await fetchRemote();
-      if (remote != null) throw GithubConflict(remote);
-    } else if (hash == await _db.getSetting(_kHash) && await _remoteSha(cfg) == sha) {
+      if (remote != null) {
+        progress(0.46, 0.46, 'GitHub ya tiene datos que no están en este dispositivo');
+        throw GithubConflict(remote);
+      }
+      progress(0.46, 0.5, 'GitHub aún no tiene datos: se creará el archivo');
+    } else if (await _remoteSha(cfg) != sha) {
+      progress(0.46, 0.46, 'GitHub tiene una versión guardada desde otro dispositivo');
+      throw GithubConflict(await fetchRemote());
+    } else if (hash == await _db.getSetting(_kHash)) {
+      progress(1, 1, 'No hay cambios nuevos: GitHub ya está al día');
       return SaveResult.unchanged;
+    } else {
+      progress(0.46, 0.5, 'GitHub no tiene cambios de otros dispositivos');
     }
 
     final content = utf8.encode(const JsonEncoder.withIndent(' ').convert(exported));
+    progress(0.52, 0.88, 'Subiendo ${_kb(content.length)} a GitHub (commit)…');
     final res = await _send('PUT', _contentsPath(cfg), token: cfg.token, body: {
       'message': await _commitMessage(now ?? DateTime.now()),
       'content': base64Encode(content),
@@ -220,35 +249,49 @@ class GithubSyncService {
       'sha': ?sha,
     });
     if (res.statusCode == 409 || (res.statusCode == 422 && res.body.contains('sha'))) {
+      progress(0.88, 0.88, 'GitHub cambió mientras se subía (otro dispositivo guardó)');
       throw GithubConflict(await fetchRemote());
     }
     _check(res);
-    final newSha = ((jsonDecode(res.body) as Map)['content'] as Map)['sha'] as String;
+    final body = jsonDecode(res.body) as Map;
+    final newSha = (body['content'] as Map)['sha'] as String;
+    final commit = (body['commit'] as Map?)?['sha'] as String?;
+    progress(0.9, 0.93, 'Commit creado${commit == null ? '' : ' (${commit.substring(0, 7)})'}');
     await _markSynced(newSha, hash, now);
     await _db.setSetting(_kSavedAt, (now ?? DateTime.now()).toIso8601String());
-    await _rememberVersion();
+    progress(0.94, 0.99, 'Consultando el número de versión…');
+    final v = await _rememberVersion();
+    progress(1, 1, v == null ? 'Listo: guardado en GitHub' : 'Listo: versión ${v.label} guardada');
     return SaveResult.saved;
   }
 
   /// Reemplaza los datos de este dispositivo por los que hay en GitHub.
-  Future<BackupInfo> pull({DateTime? now}) async {
+  Future<BackupInfo> pull({DateTime? now, SyncProgress progress = _noProgress}) async {
+    final cfg = await _requireConfig();
+    progress(0.03, 0.45, 'Descargando datos de GitHub (${cfg.repo})…');
     final remote = await fetchRemote();
     if (remote == null) throw const GithubException('Aún no hay datos guardados en GitHub.');
+    progress(0.5, 0.55, 'Descargado ${_kb(remote.bytes.length)}: ${remote.info.months} meses');
     final json = _backup.decode(remote.bytes);
+    progress(0.56, 0.85, 'Reemplazando los datos de este dispositivo…');
     await _backup.importJson(json);
+    progress(0.86, 0.9, 'Datos importados: ${_contents(json)}');
     await _markSynced(remote.sha, await _localHash(), now);
-    await _rememberVersion();
+    progress(0.91, 0.99, 'Consultando el número de versión…');
+    final v = await _rememberVersion();
+    progress(1, 1, v == null ? 'Listo: datos traídos de GitHub' : 'Listo: tienes la versión ${v.label}');
     return remote.info;
   }
 
   /// Anota qué versión quedó en este dispositivo (la última de GitHub, recién guardada o
   /// traída). Si no hay conexión para consultarla, se deja como estaba.
-  Future<void> _rememberVersion() async {
+  Future<DataVersion?> _rememberVersion() async {
     try {
       final v = await latestVersion();
       if (v != null) await _db.setSetting(_kVersion, '${v.number}');
+      return v;
     } on GithubException {
-      // sin conexión: no es grave
+      return null; // sin conexión: no es grave
     }
   }
 

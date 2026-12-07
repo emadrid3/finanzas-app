@@ -252,4 +252,32 @@ void main() {
     await pc.close();
     await cel.close();
   });
+
+  test('guardar y traer informan su avance (siempre sube y termina en 100 %)', () async {
+    final gh = FakeGithub();
+    final (pc, pcSync) = await device(gh);
+    await pcSync.connect(repo: 'yo/finanzas-datos', token: 'tok');
+    final steps = <(double, String)>[];
+    await pcSync.save(progress: (from, to, log) {
+      expect(to, greaterThanOrEqualTo(from));
+      steps.add((from, log));
+    });
+    expect(steps.map((s) => s.$1), orderedEquals([...steps.map((s) => s.$1)]..sort()));
+    expect(steps.last.$1, 1);
+    expect(steps.map((s) => s.$2), contains(startsWith('Datos leídos: ')));
+    expect(steps.map((s) => s.$2), contains(startsWith('Subiendo ')));
+    expect(steps.last.$2, 'Listo: versión 1.1 guardada');
+
+    steps.clear();
+    await pcSync.save(progress: (from, to, log) => steps.add((from, log)));
+    expect(steps.last, (1.0, 'No hay cambios nuevos: GitHub ya está al día'));
+
+    final (cel, celSync) = await device(gh, seeded: false);
+    await celSync.connect(repo: 'yo/finanzas-datos', token: 'tok');
+    steps.clear();
+    await celSync.pull(progress: (from, to, log) => steps.add((from, log)));
+    expect(steps.last, (1.0, 'Listo: tienes la versión 1.1'));
+    await pc.close();
+    await cel.close();
+  });
 }

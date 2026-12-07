@@ -13,7 +13,13 @@ import '../widgets/responsive_shell.dart';
 
 /// Rutas de la app. En Web se usa la estrategia por hash (`/#/historial`), que funciona en
 /// GitHub Pages y Vercel sin reglas de reescritura.
+/// Para abrir diálogos y mensajes sin depender de la pantalla actual (ej. al terminar
+/// de guardar en segundo plano).
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+final rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
+
 final appRouter = GoRouter(
+  navigatorKey: rootNavigatorKey,
   initialLocation: '/',
   routes: [
     StatefulShellRoute.indexedStack(
