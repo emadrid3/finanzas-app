@@ -1,6 +1,7 @@
 import 'package:finanzas_personales/core/utils/year_month.dart';
 import 'package:finanzas_personales/features/budget/domain/entities.dart';
 import 'package:finanzas_personales/features/budget/domain/period_summary.dart';
+import 'package:finanzas_personales/features/budget/presentation/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 PeriodDetail _detail({
@@ -79,6 +80,36 @@ void main() {
     expect(s.fortnight1, 200000);
     expect(s.fortnight2, 100000);
     expect(s.unallocated, 200000);
+  });
+
+  group('cuadro Disponible descuenta lo asignado a quincenas', () {
+    PeriodSummary summary(List<int> splits) => PeriodSummary.of(_detail(
+          incomes: [const Income(id: 1, periodId: 1, name: 'Sueldo', amount: 3100000)],
+          items: [_item(1, 'Fijos', ItemKind.fixed, 2875000)],
+          splits: [
+            for (final (i, a) in splits.indexed) FortnightSplit(id: i + 1, periodId: 1, fortnight: i + 1, amount: a),
+          ],
+        ));
+
+    test('sin quincenas: Ingresos − Gastos', () {
+      final s = summary([]);
+      expect(s.unallocated, 225000);
+      expect(disponibleCaption(s), 'Ingresos − Gastos comprometidos');
+    });
+
+    test('Q1 45.000 + Q2 180.000 de 225.000: queda en 0', () {
+      final s = summary([45000, 180000]);
+      expect(s.available, 225000);
+      expect(s.unallocated, 0);
+      expect(disponibleCaption(s), contains('todo asignado'));
+    });
+
+    test('asignación parcial y de más', () {
+      expect(summary([100000]).unallocated, 125000);
+      final over = summary([200000, 100000]);
+      expect(over.unallocated, -75000);
+      expect(disponibleCaption(over), contains('asignaste de más'));
+    });
   });
 
   group('pendiente por pagar con bolsas', () {
