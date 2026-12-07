@@ -43,11 +43,11 @@ class PeriodOverview extends StatelessWidget {
           ),
           StatTile(
             label: 'Disponible',
-            value: summary.available,
-            icon: summary.available < 0 ? Icons.warning_amber_rounded : Icons.account_balance_wallet_outlined,
-            valueColor: summary.available < 0 ? scheme.error : null,
+            value: summary.unallocated,
+            icon: summary.unallocated < 0 ? Icons.warning_amber_rounded : Icons.account_balance_wallet_outlined,
+            valueColor: summary.unallocated < 0 ? scheme.error : null,
             emphasis: true,
-            caption: summary.available < 0 ? 'Gastos superan los ingresos' : 'Ingresos − Gastos comprometidos',
+            caption: disponibleCaption(summary),
           ),
         ]),
         if (summary.payableCount > 0) ...[
@@ -510,4 +510,14 @@ String? installmentText(BudgetItem i, Period? period) {
   if (i.installmentsLeft == 0) return 'Última cuota ($label)';
   final ends = period == null || period.status == PeriodStatus.template ? null : period.ym.plus(i.installmentsLeft);
   return 'Cuota $label${ends == null ? '' : ' · termina en ${ends.label}'}';
+}
+
+/// Explica el cuadro Disponible: Ingresos − Gastos comprometidos − lo ya asignado a quincenas.
+String disponibleCaption(PeriodSummary s) {
+  if (s.available < 0) return 'Gastos superan los ingresos';
+  if (s.allocatedToFortnights == 0) return 'Ingresos − Gastos comprometidos';
+  final base = '${formatMoney(s.available)} − ${formatMoney(s.allocatedToFortnights)} en quincenas';
+  if (s.unallocated < 0) return '$base: asignaste de más';
+  if (s.unallocated == 0) return '$base: todo asignado';
+  return base;
 }
