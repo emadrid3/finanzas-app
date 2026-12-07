@@ -51,6 +51,7 @@ void main() {
     final v2 = AppDatabase(NativeDatabase(file));
     await SeedLoader(v2).importJson(sampleSeed());
     await v2.customStatement('ALTER TABLE budget_items DROP COLUMN due_day');
+    await v2.customStatement('ALTER TABLE budget_items DROP COLUMN settled_from_amount');
     await v2.customStatement('ALTER TABLE recurring_rules DROP COLUMN due_day');
     await v2.customStatement('PRAGMA user_version = 2');
     final before = (await v2.select(v2.budgetItems).get()).length;
@@ -61,6 +62,24 @@ void main() {
     expect(items, hasLength(before));
     expect(items.every((i) => i.dueDay == null), isTrue);
     await v3.close();
+    dir.deleteSync(recursive: true);
+  });
+
+  test('migración v3 → v4: agrega "pagada por completo" sin perder datos', () async {
+    final dir = Directory.systemTemp.createTempSync('finanzas_v4');
+    final file = File('${dir.path}/db.sqlite');
+    final v3 = AppDatabase(NativeDatabase(file));
+    await SeedLoader(v3).importJson(sampleSeed());
+    await v3.customStatement('ALTER TABLE budget_items DROP COLUMN settled_from_amount');
+    await v3.customStatement('PRAGMA user_version = 3');
+    final before = (await v3.select(v3.budgetItems).get()).length;
+    await v3.close();
+
+    final v4 = AppDatabase(NativeDatabase(file));
+    final items = await v4.select(v4.budgetItems).get();
+    expect(items, hasLength(before));
+    expect(items.every((i) => i.settledFromAmount == null), isTrue);
+    await v4.close();
     dir.deleteSync(recursive: true);
   });
 }

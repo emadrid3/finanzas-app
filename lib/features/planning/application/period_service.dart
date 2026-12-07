@@ -50,7 +50,12 @@ class PeriodService {
     final existing = await _budget.findPeriod(ym);
     if (existing != null && existing.status == PeriodStatus.planned) {
       final detail = await _budget.getPeriodDetail(existing.id);
-      return _planner.refreshPlanned(planned: detail!, rules: rules);
+      final prev = await _previousReal(ym);
+      return _planner.refreshPlanned(
+        planned: detail!,
+        rules: rules,
+        previous: prev == null ? null : await _budget.getPeriodDetail(prev.id),
+      );
     }
     final prev = await _previousReal(ym);
     final prevDetail = prev == null ? null : await _budget.getPeriodDetail(prev.id);
@@ -72,7 +77,79 @@ class PeriodService {
     if (existing != null && existing.status == PeriodStatus.closed) {
       throw StateError('${draft.ym.label} ya está cerrado.');
     }
-    return _budget.upsertPeriodFromDraft(draft, PeriodStatus.open);
+    final id = await _budget.upsertPeriodFromDraft(draft, PeriodStatus.open);
+    await syncInstallmentsForward(id);
+    return id;
+  }
+
+  /// Lleva las compras en cuotas de [periodId] a los meses planeados que siguen: si en
+  /// diciembre va "Cuota Nequi 1/4", enero queda en 2/4, febrero en 3/4 y marzo en 4/4;
+  /// después ya no aparece. Va en cadena (diciembre → enero → febrero…), así lo que se
+  /// agregue directamente en enero también sigue. Solo toca meses planeados.
+  Future<void> syncInstallmentsForward(int periodId) async {
+    var source = await _budget.getPeriodDetail(periodId);
+    if (source == null || source.period.status == PeriodStatus.template) return;
+    final later = (await _budget.getPeriods())
+        .where((p) => p.status == PeriodStatus.planned && p.ym.compareTo(source!.period.ym) > 0)
+        .toList()
+      ..sort((a, b) => a.ym.compareTo(b.ym));
+    var ended = <String>{};
+    for (final p in later) {
+      final target = (await _budget.getPeriodDetail(p.id))!;
+      final carry = _planner.carryInstallments(source!, target, alsoEnded: ended);
+      ended = carry.ended;
+      for (final id in carry.remove) {
+        await _budget.deleteItem(id);
+      }
+      for (final e in carry.update.entries) {
+        final i = target.item(e.key)!;
+        await _budget.saveItem(BudgetItem(
+          id: i.id,
+          periodId: i.periodId,
+          name: i.name,
+          kind: i.kind,
+          plannedAmount: i.plannedAmount,
+          accountId: i.accountId,
+          isPaid: i.isPaid,
+          installmentCurrent: e.value.$1,
+          installmentTotal: e.value.$2,
+          countsInTotal: i.countsInTotal,
+          sortOrder: i.sortOrder,
+          ruleId: i.ruleId,
+          percentOfIncome: i.percentOfIncome,
+          dueDay: i.dueDay,
+        ));
+      }
+      var order = target.items.fold(0, (m, i) => i.sortOrder > m ? i.sortOrder : m);
+      for (final l in carry.add) {
+        await _budget.saveItem(BudgetItem(
+          id: 0,
+          periodId: p.id,
+          name: l.name,
+          kind: l.kind!,
+          plannedAmount: l.amount,
+          accountId: l.accountId,
+          installmentCurrent: l.installmentCurrent,
+          installmentTotal: l.installmentTotal,
+          sortOrder: ++order,
+          dueDay: l.dueDay,
+        ));
+      }
+      source = await _budget.getPeriodDetail(p.id);
+    }
+  }
+
+  /// "Pagué todo lo que faltaba": el rubro queda pagado por [totalPaid] en este mes y
+  /// sale de los meses planeados siguientes.
+  Future<void> settleInstallments(BudgetItem item, int totalPaid) async {
+    await _budget.settleItem(item.id, totalPaid);
+    await syncInstallmentsForward(item.periodId);
+  }
+
+  /// Deshace [settleInstallments]: vuelve a la cuota y a los meses siguientes.
+  Future<void> unsettleInstallments(BudgetItem item) async {
+    await _budget.unsettleItem(item.id);
+    await syncInstallmentsForward(item.periodId);
   }
 
   /// Cierra el mes en curso (lo archiva en el historial) y abre el siguiente.
@@ -99,12 +176,16 @@ class PeriodService {
     if (target.status == PeriodStatus.template) throw StateError('La plantilla no se puede abrir.');
     if (target.status == PeriodStatus.open) return;
     final open = await openPeriod();
-    if (open != null) {
-      if (currentOpenBecomes == null) {
-        throw StateError('Ya hay un mes en curso (${open.label}). Ciérralo antes de abrir otro.');
-      }
-      await _budget.setStatus(open.id, currentOpenBecomes);
+    if (open != null && currentOpenBecomes == null) {
+      throw StateError('Ya hay un mes en curso (${open.label}). Ciérralo antes de abrir otro.');
     }
+    if (target.status == PeriodStatus.planned) {
+      // Antes de abrir un mes planeado, que traiga al día las cuotas del mes anterior
+      // (antes de cambiar el estado del mes en curso, que puede ser ese mes anterior).
+      final prev = await _previousReal(target.ym);
+      if (prev != null) await syncInstallmentsForward(prev.id);
+    }
+    if (open != null) await _budget.setStatus(open.id, currentOpenBecomes!);
     await _budget.setStatus(periodId, PeriodStatus.open);
   }
 
