@@ -213,7 +213,15 @@ class _ItemFormState extends ConsumerState<_ItemForm> {
           ruleId: i?.ruleId,
           dueDay: _kind == ItemKind.envelope ? null : _dueDay,
         ));
+    await _syncForward();
     if (mounted) Navigator.pop(context);
+  }
+
+  /// Las compras en cuotas pasan solas a los meses planeados siguientes (2/4, 3/4…).
+  Future<void> _syncForward() async {
+    if ((widget.item?.hasInstallments ?? false) || _instTot.text.isNotEmpty) {
+      await ref.read(periodServiceProvider).syncInstallmentsForward(widget.periodId);
+    }
   }
 
   Future<void> _delete() async {
@@ -282,6 +290,7 @@ class _ItemFormState extends ConsumerState<_ItemForm> {
           DueDayDropdown(value: _dueDay, onChanged: (v) => setState(() => _dueDay = v)),
           const SizedBox(height: 12),
           InstallmentFields(current: _instCur, total: _instTot),
+          if (widget.item?.hasInstallments ?? false) _SettleInstallments(item: widget.item!),
           if (widget.item != null) _PaymentsList(item: widget.item!),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -625,6 +634,83 @@ class _PaymentsList extends ConsumerWidget {
             onTap: () => registerPayment(context, ref, item: current, defaultDate: m.date, movement: m),
           ),
       ]),
+    );
+  }
+}
+
+/// "Pagar todo lo que falta" de una compra en cuotas (o deshacerlo).
+class _SettleInstallments extends ConsumerWidget {
+  const _SettleInstallments({required this.item});
+  final BudgetItem item;
+
+  Future<void> _settle(BuildContext context, WidgetRef ref, BudgetItem i, Period p) async {
+    final amount = TextEditingController(text: _amountText(i.remainingDebt));
+    final left = i.installmentsLeft;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        icon: const Icon(Icons.task_alt),
+        title: const Text('Pagar todo lo que falta'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${i.name}: vas en la cuota ${i.installmentLabel} de ${formatMoney(i.plannedAmount)}. '
+              'Con esta, faltan ${left + 1} cuota(s): ${formatMoney(i.remainingDebt)}.\n\n'
+              'Queda pagada y terminada en ${p.label}, y ya no pasa a ${p.ym.next.label}.'),
+          const SizedBox(height: 16),
+          MoneyField(controller: amount, label: '¿Cuánto pagaste en total este mes?'),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Pagada por completo')),
+        ],
+      ),
+    );
+    final total = parseMoney(amount.text);
+    if (ok != true || total == null) return;
+    await ref.read(periodServiceProvider).settleInstallments(i, total);
+    if (context.mounted) Navigator.pop(context); // el formulario quedó desactualizado
+  }
+
+  Future<void> _undo(BuildContext context, WidgetRef ref, BudgetItem i) async {
+    await ref.read(periodServiceProvider).unsettleInstallments(i);
+    if (context.mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = ref.watch(periodDetailProvider(item.periodId)).value;
+    final i = d?.item(item.id) ?? item;
+    if (d == null || !d.period.isEditable || !i.hasInstallments) return const SizedBox.shrink();
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: i.isSettled
+          ? Row(children: [
+              Icon(Icons.task_alt, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Pagada por completo en ${d.period.label} (iba en la cuota ${i.installmentLabel}). '
+                    'Ya no pasa a los meses siguientes.'),
+              ),
+              TextButton(onPressed: () => _undo(context, ref, i), child: const Text('Deshacer')),
+            ])
+          : Row(children: [
+              Expanded(
+                child: Text(
+                  i.installmentsLeft == 0
+                      ? 'Es la última cuota: al pagarla, la compra termina.'
+                      : 'Después de esta faltan ${i.installmentsLeft} cuota(s). '
+                          'Con esta: ${formatMoney(i.remainingDebt)}.',
+                  style: t.bodySmall,
+                ),
+              ),
+              if (i.installmentsLeft > 0)
+                OutlinedButton.icon(
+                  onPressed: () => _settle(context, ref, i, d.period),
+                  icon: const Icon(Icons.task_alt, size: 18),
+                  label: const Text('Pagar todo lo que falta'),
+                ),
+            ]),
     );
   }
 }

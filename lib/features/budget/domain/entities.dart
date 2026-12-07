@@ -92,12 +92,26 @@ class BudgetItem {
     this.ruleId,
     this.percentOfIncome,
     this.dueDay,
+    this.settledFromAmount,
   });
 
   final int id;
   final int periodId;
   final String name;
   final ItemKind kind;
+
+  /// Si no es nulo, la compra en cuotas se pagó por completo en este mes: es el valor que
+  /// tenía la cuota antes (para poder deshacerlo).
+  final int? settledFromAmount;
+
+  /// Pagada por completo antes de la última cuota: ya no pasa a los meses siguientes.
+  bool get isSettled => settledFromAmount != null;
+
+  /// Cuotas que quedan después de esta (0 en la última).
+  int get installmentsLeft => hasInstallments ? (installmentTotal! - installmentCurrent!).clamp(0, 1200) : 0;
+
+  /// Lo que falta de la deuda contando esta cuota: valor × cuotas restantes.
+  int get remainingDebt => plannedAmount * (installmentsLeft + 1);
 
   /// Día del mes en que vence el pago (1–31); `null` = sin fecha límite.
   final int? dueDay;

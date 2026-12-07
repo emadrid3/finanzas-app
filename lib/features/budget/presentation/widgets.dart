@@ -245,7 +245,7 @@ class ItemRow extends ConsumerWidget {
     final details = [
       if (!item.isPaid && abonado > 0) 'Abonado ${formatMoney(abonado)} · faltan ${formatMoney(remaining)}',
       if (item.isPercentOfIncome) '${formatPercent(item.percentOfIncome!)} de los ingresos',
-      if (item.installmentLabel != null) 'Cuota ${item.installmentLabel}',
+      ?installmentText(item, p),
       if (item.accountId != null) accounts.displayName(item.accountId),
       if (!item.countsInTotal) 'No sumado en el Excel',
       if (item.ruleId != null) 'Programado',
@@ -499,4 +499,15 @@ class UpcomingPaymentsCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Texto de una compra en cuotas: "Cuota 1/4 · termina en Marzo 2027", "Última cuota
+/// (4/4)" o "Pagada por completo (iba en la cuota 1/4)".
+String? installmentText(BudgetItem i, Period? period) {
+  if (!i.hasInstallments) return null;
+  final label = i.installmentLabel!;
+  if (i.isSettled) return 'Pagada por completo (iba en la cuota $label)';
+  if (i.installmentsLeft == 0) return 'Última cuota ($label)';
+  final ends = period == null || period.status == PeriodStatus.template ? null : period.ym.plus(i.installmentsLeft);
+  return 'Cuota $label${ends == null ? '' : ' · termina en ${ends.label}'}';
 }
