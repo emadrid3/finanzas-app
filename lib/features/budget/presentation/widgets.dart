@@ -276,7 +276,11 @@ class ItemRow extends ConsumerWidget {
                 ),
               ),
             ),
-            TextSpan(text: due.label),
+            TextSpan(
+              text: due.state == DueState.paid
+                  ? due.label
+                  : '${due.relativeLabel} · ${DateFormat('d MMM', 'es').format(due.date)}',
+            ),
           ]),
           style: urgent ? TextStyle(color: scheme.error, fontWeight: FontWeight.w600) : null,
         ),
@@ -293,9 +297,10 @@ class ItemRow extends ConsumerWidget {
             ),
           ),
         ),
-        Text('Abonado ${formatMoney(abonado)} de ${formatMoney(item.plannedAmount)}'),
+        Text('Van ${formatMoney(abonado)} de ${formatMoney(item.plannedAmount)}'),
       ],
-      if (outsideIncome > 0) Text('${formatMoney(outsideIncome)} no salen de tu ingreso'),
+      if (outsideIncome > 0)
+        Text(outsideIncome == abonado ? 'Por fuera de tu ingreso' : '${formatMoney(outsideIncome)} por fuera'),
       if (details.isNotEmpty) Text(details),
     ];
     return ListTile(

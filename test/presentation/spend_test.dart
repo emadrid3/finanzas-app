@@ -113,7 +113,7 @@ void main() {
     await tester.ensureVisible(find.text('4 pagos más este mes'));
     await tester.tap(find.text('4 pagos más este mes'));
     await tester.pumpAndSettle();
-    expect(find.text(r'Abonado $ 100.000 de $ 350.000'), findsOneWidget);
+    expect(find.text(r'Van $ 100.000 de $ 350.000'), findsOneWidget);
     expect(find.text(r'$ 250.000'), findsOneWidget);
     expect(find.text(r'$ 350.000'), findsNothing);
   });
