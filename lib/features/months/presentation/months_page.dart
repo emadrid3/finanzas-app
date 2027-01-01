@@ -43,6 +43,17 @@ class _MonthsPageState extends ConsumerState<MonthsPage> {
           final t = Theme.of(context).textTheme;
 
           return PageBody(children: [
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: const Icon(Icons.event_repeat_outlined),
+                title: const Text('Planificación'),
+                subtitle: const Text('Ingresos y gastos que se repiten, y meses futuros'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.go('/meses/planificacion'),
+              ),
+            ),
+            const SizedBox(height: 16),
             Text(
               open == null
                   ? 'No hay mes en curso. Abre un mes planeado o reabre uno cerrado.'

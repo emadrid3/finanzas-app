@@ -25,7 +25,10 @@ String shortDateTime(DateTime d, {DateTime? now}) {
 
 /// Pie de página fijo: estado del guardado automático y versión de los datos.
 class SyncFooter extends ConsumerWidget {
-  const SyncFooter({super.key});
+  const SyncFooter({super.key, this.onlyProblems = false});
+
+  /// En el celular solo aparece si algo necesita atención; lo demás ya lo dice la nube.
+  final bool onlyProblems;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -88,6 +91,9 @@ class SyncFooter extends ConsumerWidget {
           ),
       ];
     }
+    final problem = status != null &&
+        (!status.connected || task?.phase == SyncPhase.conflict || task?.phase == SyncPhase.error);
+    if (onlyProblems && !problem) return const SizedBox.shrink();
     if (items.isEmpty) return const SizedBox.shrink();
 
     return Material(

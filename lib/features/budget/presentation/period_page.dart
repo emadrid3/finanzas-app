@@ -37,12 +37,11 @@ class PeriodPage extends ConsumerWidget {
   }
 }
 
-/// Contenido del mes; se reutiliza en el Resumen para el mes en curso.
+/// Todo el contenido del mes: totales, ingresos, bolsas, gastos, quincenas y notas.
 class PeriodContent extends ConsumerWidget {
-  const PeriodContent({super.key, required this.detail, this.header});
+  const PeriodContent({super.key, required this.detail});
 
   final PeriodDetail detail;
-  final Widget? header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,7 +83,6 @@ class PeriodContent extends ConsumerWidget {
     }
 
     return PageBody(children: [
-      ?header,
       _StatusBanner(period: p),
       const SizedBox(height: 12),
       PeriodOverview(summary: summary, detail: detail),
