@@ -3089,6 +3089,21 @@ class $MovementsTable extends Movements
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _outsideIncomeMeta = const VerificationMeta(
+    'outsideIncome',
+  );
+  @override
+  late final GeneratedColumn<bool> outsideIncome = GeneratedColumn<bool>(
+    'outside_income',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("outside_income" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3097,6 +3112,7 @@ class $MovementsTable extends Movements
     amount,
     accountId,
     note,
+    outsideIncome,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3149,6 +3165,15 @@ class $MovementsTable extends Movements
         note.isAcceptableOrUnknown(data['note']!, _noteMeta),
       );
     }
+    if (data.containsKey('outside_income')) {
+      context.handle(
+        _outsideIncomeMeta,
+        outsideIncome.isAcceptableOrUnknown(
+          data['outside_income']!,
+          _outsideIncomeMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3182,6 +3207,10 @@ class $MovementsTable extends Movements
         DriftSqlType.string,
         data['${effectivePrefix}note'],
       ),
+      outsideIncome: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}outside_income'],
+      )!,
     );
   }
 
@@ -3198,6 +3227,10 @@ class MovementRow extends DataClass implements Insertable<MovementRow> {
   final int amount;
   final int? accountId;
   final String? note;
+
+  /// Abono que no salió del ingreso del mes (lo puso otra persona, o salió de otra plata):
+  /// baja la deuda, pero no descuenta del disponible. Esquema v5.
+  final bool outsideIncome;
   const MovementRow({
     required this.id,
     required this.itemId,
@@ -3205,6 +3238,7 @@ class MovementRow extends DataClass implements Insertable<MovementRow> {
     required this.amount,
     this.accountId,
     this.note,
+    required this.outsideIncome,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3219,6 +3253,7 @@ class MovementRow extends DataClass implements Insertable<MovementRow> {
     if (!nullToAbsent || note != null) {
       map['note'] = Variable<String>(note);
     }
+    map['outside_income'] = Variable<bool>(outsideIncome);
     return map;
   }
 
@@ -3232,6 +3267,7 @@ class MovementRow extends DataClass implements Insertable<MovementRow> {
           ? const Value.absent()
           : Value(accountId),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      outsideIncome: Value(outsideIncome),
     );
   }
 
@@ -3247,6 +3283,7 @@ class MovementRow extends DataClass implements Insertable<MovementRow> {
       amount: serializer.fromJson<int>(json['amount']),
       accountId: serializer.fromJson<int?>(json['accountId']),
       note: serializer.fromJson<String?>(json['note']),
+      outsideIncome: serializer.fromJson<bool>(json['outsideIncome']),
     );
   }
   @override
@@ -3259,6 +3296,7 @@ class MovementRow extends DataClass implements Insertable<MovementRow> {
       'amount': serializer.toJson<int>(amount),
       'accountId': serializer.toJson<int?>(accountId),
       'note': serializer.toJson<String?>(note),
+      'outsideIncome': serializer.toJson<bool>(outsideIncome),
     };
   }
 
@@ -3269,6 +3307,7 @@ class MovementRow extends DataClass implements Insertable<MovementRow> {
     int? amount,
     Value<int?> accountId = const Value.absent(),
     Value<String?> note = const Value.absent(),
+    bool? outsideIncome,
   }) => MovementRow(
     id: id ?? this.id,
     itemId: itemId ?? this.itemId,
@@ -3276,6 +3315,7 @@ class MovementRow extends DataClass implements Insertable<MovementRow> {
     amount: amount ?? this.amount,
     accountId: accountId.present ? accountId.value : this.accountId,
     note: note.present ? note.value : this.note,
+    outsideIncome: outsideIncome ?? this.outsideIncome,
   );
   MovementRow copyWithCompanion(MovementsCompanion data) {
     return MovementRow(
@@ -3285,6 +3325,9 @@ class MovementRow extends DataClass implements Insertable<MovementRow> {
       amount: data.amount.present ? data.amount.value : this.amount,
       accountId: data.accountId.present ? data.accountId.value : this.accountId,
       note: data.note.present ? data.note.value : this.note,
+      outsideIncome: data.outsideIncome.present
+          ? data.outsideIncome.value
+          : this.outsideIncome,
     );
   }
 
@@ -3296,13 +3339,15 @@ class MovementRow extends DataClass implements Insertable<MovementRow> {
           ..write('date: $date, ')
           ..write('amount: $amount, ')
           ..write('accountId: $accountId, ')
-          ..write('note: $note')
+          ..write('note: $note, ')
+          ..write('outsideIncome: $outsideIncome')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, itemId, date, amount, accountId, note);
+  int get hashCode =>
+      Object.hash(id, itemId, date, amount, accountId, note, outsideIncome);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3312,7 +3357,8 @@ class MovementRow extends DataClass implements Insertable<MovementRow> {
           other.date == this.date &&
           other.amount == this.amount &&
           other.accountId == this.accountId &&
-          other.note == this.note);
+          other.note == this.note &&
+          other.outsideIncome == this.outsideIncome);
 }
 
 class MovementsCompanion extends UpdateCompanion<MovementRow> {
@@ -3322,6 +3368,7 @@ class MovementsCompanion extends UpdateCompanion<MovementRow> {
   final Value<int> amount;
   final Value<int?> accountId;
   final Value<String?> note;
+  final Value<bool> outsideIncome;
   const MovementsCompanion({
     this.id = const Value.absent(),
     this.itemId = const Value.absent(),
@@ -3329,6 +3376,7 @@ class MovementsCompanion extends UpdateCompanion<MovementRow> {
     this.amount = const Value.absent(),
     this.accountId = const Value.absent(),
     this.note = const Value.absent(),
+    this.outsideIncome = const Value.absent(),
   });
   MovementsCompanion.insert({
     this.id = const Value.absent(),
@@ -3337,6 +3385,7 @@ class MovementsCompanion extends UpdateCompanion<MovementRow> {
     required int amount,
     this.accountId = const Value.absent(),
     this.note = const Value.absent(),
+    this.outsideIncome = const Value.absent(),
   }) : itemId = Value(itemId),
        date = Value(date),
        amount = Value(amount);
@@ -3347,6 +3396,7 @@ class MovementsCompanion extends UpdateCompanion<MovementRow> {
     Expression<int>? amount,
     Expression<int>? accountId,
     Expression<String>? note,
+    Expression<bool>? outsideIncome,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3355,6 +3405,7 @@ class MovementsCompanion extends UpdateCompanion<MovementRow> {
       if (amount != null) 'amount': amount,
       if (accountId != null) 'account_id': accountId,
       if (note != null) 'note': note,
+      if (outsideIncome != null) 'outside_income': outsideIncome,
     });
   }
 
@@ -3365,6 +3416,7 @@ class MovementsCompanion extends UpdateCompanion<MovementRow> {
     Value<int>? amount,
     Value<int?>? accountId,
     Value<String?>? note,
+    Value<bool>? outsideIncome,
   }) {
     return MovementsCompanion(
       id: id ?? this.id,
@@ -3373,6 +3425,7 @@ class MovementsCompanion extends UpdateCompanion<MovementRow> {
       amount: amount ?? this.amount,
       accountId: accountId ?? this.accountId,
       note: note ?? this.note,
+      outsideIncome: outsideIncome ?? this.outsideIncome,
     );
   }
 
@@ -3397,6 +3450,9 @@ class MovementsCompanion extends UpdateCompanion<MovementRow> {
     if (note.present) {
       map['note'] = Variable<String>(note.value);
     }
+    if (outsideIncome.present) {
+      map['outside_income'] = Variable<bool>(outsideIncome.value);
+    }
     return map;
   }
 
@@ -3408,7 +3464,8 @@ class MovementsCompanion extends UpdateCompanion<MovementRow> {
           ..write('date: $date, ')
           ..write('amount: $amount, ')
           ..write('accountId: $accountId, ')
-          ..write('note: $note')
+          ..write('note: $note, ')
+          ..write('outsideIncome: $outsideIncome')
           ..write(')'))
         .toString();
   }
@@ -7467,6 +7524,7 @@ typedef $$MovementsTableCreateCompanionBuilder = MovementsCompanion Function({
   required int amount,
   Value<int?> accountId,
   Value<String?> note,
+  Value<bool> outsideIncome,
 });
 typedef $$MovementsTableUpdateCompanionBuilder = MovementsCompanion Function({
   Value<int> id,
@@ -7475,6 +7533,7 @@ typedef $$MovementsTableUpdateCompanionBuilder = MovementsCompanion Function({
   Value<int> amount,
   Value<int?> accountId,
   Value<String?> note,
+  Value<bool> outsideIncome,
 });
 
 final class $$MovementsTableReferences
@@ -7542,6 +7601,11 @@ class $$MovementsTableFilterComposer
 
   ColumnFilters<String> get note => $composableBuilder(
     column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get outsideIncome => $composableBuilder(
+    column: $table.outsideIncome,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7621,6 +7685,11 @@ class $$MovementsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get outsideIncome => $composableBuilder(
+    column: $table.outsideIncome,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$BudgetItemsTableOrderingComposer get itemId {
     final $$BudgetItemsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -7688,6 +7757,11 @@ class $$MovementsTableAnnotationComposer
 
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<bool> get outsideIncome => $composableBuilder(
+    column: $table.outsideIncome,
+    builder: (column) => column,
+  );
 
   $$BudgetItemsTableAnnotationComposer get itemId {
     final $$BudgetItemsTableAnnotationComposer composer = $composerBuilder(
@@ -7770,6 +7844,7 @@ class $$MovementsTableTableManager
                 Value<int> amount = const Value.absent(),
                 Value<int?> accountId = const Value.absent(),
                 Value<String?> note = const Value.absent(),
+                Value<bool> outsideIncome = const Value.absent(),
               }) => MovementsCompanion(
                 id: id,
                 itemId: itemId,
@@ -7777,6 +7852,7 @@ class $$MovementsTableTableManager
                 amount: amount,
                 accountId: accountId,
                 note: note,
+                outsideIncome: outsideIncome,
               ),
           createCompanionCallback:
               ({
@@ -7786,6 +7862,7 @@ class $$MovementsTableTableManager
                 required int amount,
                 Value<int?> accountId = const Value.absent(),
                 Value<String?> note = const Value.absent(),
+                Value<bool> outsideIncome = const Value.absent(),
               }) => MovementsCompanion.insert(
                 id: id,
                 itemId: itemId,
@@ -7793,6 +7870,7 @@ class $$MovementsTableTableManager
                 amount: amount,
                 accountId: accountId,
                 note: note,
+                outsideIncome: outsideIncome,
               ),
           withReferenceMapper: (p0) => p0
               .map(

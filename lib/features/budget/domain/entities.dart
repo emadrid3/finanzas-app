@@ -148,6 +148,7 @@ class Movement {
     required this.amount,
     this.accountId,
     this.note,
+    this.outsideIncome = false,
   });
 
   final int id;
@@ -158,6 +159,10 @@ class Movement {
   final int amount;
   final int? accountId;
   final String? note;
+
+  /// Abono que no salió del ingreso del mes (ej. lo puso otra persona): baja lo que falta
+  /// del gasto, pero no descuenta del disponible.
+  final bool outsideIncome;
 }
 
 /// Parte del dinero libre asignada a una quincena y, opcionalmente, a una cuenta.
@@ -208,6 +213,14 @@ class PeriodDetail {
   /// Cuánto se ha pagado de un gasto (no bolsa): todo si está marcado como pagado; si
   /// no, lo abonado (sin pasar del valor del gasto).
   int paidOf(BudgetItem i) => i.isPaid ? i.plannedAmount : movementTotal(i.id).clamp(0, i.plannedAmount);
+
+  /// Parte de un gasto (no bolsa) que se abonó con plata de fuera del ingreso del mes.
+  int outsideIncomeOf(BudgetItem i) => i.kind == ItemKind.envelope
+      ? 0
+      : movements
+          .where((m) => m.itemId == i.id && m.outsideIncome)
+          .fold(0, (s, m) => s + m.amount)
+          .clamp(0, i.plannedAmount);
 
   /// Lo que falta por pagar de un gasto (no bolsa).
   int remainingOf(BudgetItem i) => i.plannedAmount - paidOf(i);

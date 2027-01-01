@@ -106,6 +106,10 @@ class Movements extends Table {
     onDelete: KeyAction.setNull,
   )();
   TextColumn get note => text().nullable()();
+
+  /// Abono que no salió del ingreso del mes (lo puso otra persona, o salió de otra plata):
+  /// baja la deuda, pero no descuenta del disponible. Esquema v5.
+  BoolColumn get outsideIncome => boolean().withDefault(const Constant(false))();
 }
 
 @DataClassName('FortnightSplitRow')
@@ -174,7 +178,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -191,6 +195,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 4) {
         await m.addColumn(budgetItems, budgetItems.settledFromAmount);
+      }
+      if (from < 5) {
+        await m.addColumn(movements, movements.outsideIncome);
       }
     },
     beforeOpen: (details) async {

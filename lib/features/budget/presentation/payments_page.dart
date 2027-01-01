@@ -46,6 +46,7 @@ class PaymentsPage extends ConsumerWidget {
                     accounts: accounts,
                     period: d.period,
                     abonado: d.movementTotal(i.id),
+                    outsideIncome: d.outsideIncomeOf(i),
                   ),
                 const SizedBox(height: 8),
               ]),

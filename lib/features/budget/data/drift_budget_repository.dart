@@ -60,6 +60,7 @@ class DriftBudgetRepository implements BudgetRepository {
         amount: r.amount,
         accountId: r.accountId,
         note: r.note,
+        outsideIncome: r.outsideIncome,
       );
 
   static FortnightSplit _split(FortnightSplitRow r) => FortnightSplit(
@@ -287,6 +288,7 @@ class DriftBudgetRepository implements BudgetRepository {
       amount: Value(m.amount),
       accountId: Value(m.accountId),
       note: Value(m.note),
+      outsideIncome: Value(m.outsideIncome),
     );
     await _db.transaction(() async {
       final previousItem = m.id == 0

@@ -59,12 +59,14 @@ class PeriodContent extends ConsumerWidget {
       final counted = items.where((i) => i.countsInTotal);
       final total = counted.fold(0, (s, i) => s + i.plannedAmount);
       final pending = counted.fold(0, (s, i) => s + detail.remainingOf(i));
+      final outside = counted.fold(0, (s, i) => s + detail.outsideIncomeOf(i));
       if (items.isEmpty && !editable) return const SizedBox.shrink();
       return SectionCard(
         title: kind.sectionLabel,
         subtitle: items.isEmpty
             ? null
-            : 'Total ${formatMoney(total)}${pending == 0 ? ' · todo pagado' : ' · pendiente ${formatMoney(pending)}'}',
+            : 'Total ${formatMoney(total)}${pending == 0 ? ' · todo pagado' : ' · pendiente ${formatMoney(pending)}'}'
+                '${outside == 0 ? '' : ' · ${formatMoney(outside)} no salen de tu ingreso'}',
         action: addButton('Agregar', () => editItem(context, ref, periodId: p.id, kind: kind)),
         child: items.isEmpty
             ? EmptyHint(emptyText)
@@ -76,6 +78,7 @@ class PeriodContent extends ConsumerWidget {
                     accounts: accounts,
                     period: p,
                     abonado: detail.movementTotal(i.id),
+                    outsideIncome: detail.outsideIncomeOf(i),
                   ),
                 const SizedBox(height: 8),
               ]),
