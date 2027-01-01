@@ -19,7 +19,9 @@ futuros.
 
 | Módulo | Qué hace |
 |---|---|
-| **Resumen** | El mes en curso: Ingresos, Gastos comprometidos y **Disponible = Ingresos − Comprometido**, recalculado en tiempo real. |
+| **Inicio** | El mes en curso de un vistazo: una barra con lo pagado, lo que falta por pagar y lo libre; las bolsas como recipientes de color que se vacían al gastar; y el pago más urgente, que se marca ahí mismo. **Ver todo el mes** abre ingresos, gastos fijos, quincenas y notas. |
+| **Registrar gasto** | Tocando una bolsa o con el botón **+** del menú: teclado grande, montos rápidos, fecha, cuenta y nota. El nivel de la bolsa baja mientras escribes. |
+| **Pagos** | Los pagos del mes ordenados por fecha: pendientes, sin fecha y ya pagados. |
 | **Presupuesto mensual** | Ingresos, gastos fijos (con check de pagado y cuotas `11/24`), otros gastos/suscripciones y ahorros — los mismos bloques del Excel original. Cualquier rubro puede calcularse como **% de los ingresos**: el **Diezmo es siempre el 10 %** y se recalcula al cambiar los ingresos (los meses cerrados conservan el valor histórico). |
 | **Pendiente por pagar** | Total de lo que falta pagar en el mes, **bolsas incluidas**: baja al marcar un rubro como pagado, con cada **abono** y con cada consumo registrado en una bolsa (barra de avance y conteo "n de m completos"). |
 | **Compras en cuotas** | Un gasto "Cuota 1/4" pasa solo a los meses siguientes (2/4, 3/4, 4/4) y desaparece al terminar; la fila dice hasta cuándo va ("termina en Marzo 2027"). Los meses ya planeados se ponen al día al guardar el gasto y al abrirlos. **Pagar todo lo que falta** lo deja pagado y terminado en el mes actual ("Pagada por completo, iba en la cuota 1/4") y lo quita de los meses siguientes; se puede deshacer. |
@@ -33,12 +35,12 @@ futuros.
 | **Guardar en GitHub** | Conecta un repositorio **privado** con un token de acceso y cada cambio se guarda **solo**, unos segundos después, como un commit de `datos.json`. Lo que cambies en un dispositivo aparece en los demás al abrir la app, al volver a ella o en máximo 5 minutos. Si dos dispositivos cambian a la vez se mezclan los cambios de ambos; sin internet, se guarda cuando vuelva. El historial de commits sirve para volver a cualquier versión. |
 | **Varias pestañas (Web)** | Todas las pestañas comparten la misma base. Si una pestaña tiene una versión anterior abierta, la nueva lo detecta y muestra un aviso para cerrarla y recargar (en vez de fallar al guardar); si la base quedó a medio actualizar, una pantalla explica qué hacer. |
 | **Avance al guardar/traer** | El guardado automático es silencioso: se ve en la nube de arriba y en el pie de página. Solo se abre una ventana, con el avance y sus registros, si tú pides traer o sobrescribir datos, o si hay que decidir algo. |
-| **Pie de página de versión** | Siempre visible abajo: si todo está guardado ("Guardado hoy 18:45"), si hay cambios por guardar o si algo falló (se toca para ver el detalle), y la **Versión 1.N** de tus datos (N = número de guardados). |
+| **Pie de página de versión** | En el computador, siempre visible abajo: si todo está guardado, si hay cambios por guardar o si algo falló (se toca para ver el detalle), y la **Versión 1.N** de tus datos (N = número de guardados). En el celular aparece solo si algo necesita atención; lo demás lo muestra la nube de Inicio, y la versión está en Cuentas. |
 | **Copia de seguridad** | Exporta todos los datos a un archivo `.json` y lo restaura en el mismo u otro dispositivo (computador → celular). Muestra la fecha de la última copia y avisa si pasó más de un mes. La restauración es atómica: un archivo dañado no cambia nada. |
 | **Cuentas y bolsillos** | Cuentas y bolsillos anidados (`Bancolombia › Gasolina`). Vista **¿Dónde está el dinero?**: saldo de bolsas, pagos pendientes y dinero libre por cuenta. |
-| **Planificación** | Reglas recurrentes: "Sueldo base $3.000.000 por 3 meses", "Crédito de estudio indefinido", "Computador cuota 12 de 24" (termina sola). Genera meses planeados y permite crear reglas desde el último mes o desde la plantilla *Gastos Minimo Mes*. |
+| **Planificación** | (Dentro de **Meses**) Reglas recurrentes: "Sueldo base $3.000.000 por 3 meses", "Crédito de estudio indefinido", "Computador cuota 12 de 24" (termina sola). Genera meses planeados y permite crear reglas desde el último mes o desde la plantilla *Gastos Minimo Mes*. |
 | **Historial** | Filtro **Mes actual** (comparado con el mes anterior y con su composición) o 6/12/24 meses/todo: gráficas de ingresos vs. comprometido y de restante por mes, promedios y tabla de todos los meses. |
-| **UI** | Material 3, responsiva (barra inferior en móvil, riel lateral en escritorio/web), modo claro/oscuro/sistema persistido. |
+| **UI** | Material 3 con tipografía Bricolage Grotesque, responsiva (menú de íconos abajo en móvil, riel lateral en escritorio/web), modo claro/oscuro/sistema persistido. |
 
 ## Arquitectura
 
@@ -174,7 +176,7 @@ Los datos son locales a cada dispositivo/navegador. Para tenerlos en todos lados
    *Permissions → Contents: Read and write*. Ponle fecha de expiración.
 3. En la app: **Cuentas → Conectar repositorio** → `usuario/finanzas-datos` + el token.
 4. Listo: desde ahí se guarda solo. En otro dispositivo, conecta el mismo repositorio y elige
-   **Traer de GitHub** la primera vez. Tocar la nube de Resumen sincroniza de inmediato.
+   **Traer de GitHub** la primera vez. Tocar la nube de Inicio sincroniza de inmediato.
 
 #### Cómo funciona
 

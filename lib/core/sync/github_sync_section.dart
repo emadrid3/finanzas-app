@@ -166,7 +166,9 @@ class _GithubSyncSectionState extends ConsumerState<GithubSyncSection> {
         if (status?.syncedAt != null)
           Padding(
             padding: const EdgeInsets.only(top: 4, left: 24),
-            child: Text('Última sincronización: ${_date(status!.syncedAt!)}',
+            child: Text(
+                'Última sincronización: ${_date(status!.syncedAt!)}'
+                '${status.version == null ? '' : ' · versión ${versionLabel(status.version!)}'}',
                 style: Theme.of(context).textTheme.bodySmall),
           ),
       ]);
@@ -230,7 +232,10 @@ class _GithubSyncSectionState extends ConsumerState<GithubSyncSection> {
 /// Nube de la barra superior: muestra si todo está guardado y, al tocarla, sincroniza de
 /// una vez. Un punto avisa si hay cambios por guardar. No aparece si GitHub no está conectado.
 class GithubSaveButton extends ConsumerStatefulWidget {
-  const GithubSaveButton({super.key});
+  const GithubSaveButton({super.key, this.showLabel = false});
+
+  /// Muestra también el estado en palabras ("Guardado").
+  final bool showLabel;
 
   @override
   ConsumerState<GithubSaveButton> createState() => _GithubSaveButtonState();
@@ -257,6 +262,14 @@ class _GithubSaveButtonState extends ConsumerState<GithubSaveButton> {
       );
     }
     final pending = status.hasLocalChanges || status.syncedAt == null;
+    if (widget.showLabel) {
+      return TextButton.icon(
+        onPressed: ref.read(syncTaskProvider.notifier).sync,
+        style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant),
+        icon: Icon(pending ? Icons.cloud_upload_outlined : Icons.cloud_done_outlined, size: 20),
+        label: Text(pending ? 'Por guardar' : 'Guardado'),
+      );
+    }
     return IconButton(
       tooltip: pending ? 'Hay cambios por guardar (toca para guardar ya)' : 'Todo guardado en GitHub',
       icon: Badge(

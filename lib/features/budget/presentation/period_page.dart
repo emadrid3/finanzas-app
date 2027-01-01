@@ -37,12 +37,11 @@ class PeriodPage extends ConsumerWidget {
   }
 }
 
-/// Contenido del mes; se reutiliza en el Resumen para el mes en curso.
+/// Todo el contenido del mes: totales, ingresos, bolsas, gastos, quincenas y notas.
 class PeriodContent extends ConsumerWidget {
-  const PeriodContent({super.key, required this.detail, this.header});
+  const PeriodContent({super.key, required this.detail});
 
   final PeriodDetail detail;
-  final Widget? header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,7 +83,6 @@ class PeriodContent extends ConsumerWidget {
     }
 
     return PageBody(children: [
-      ?header,
       _StatusBanner(period: p),
       const SizedBox(height: 12),
       PeriodOverview(summary: summary, detail: detail),
@@ -251,8 +249,10 @@ class _PeriodActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = detail.period;
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      if (p.status == PeriodStatus.open)
+      // En el celular no cabe junto al nombre del mes: va en el menú.
+      if (p.status == PeriodStatus.open && !compact)
         FilledButton.tonalIcon(
           onPressed: () => context.push('/iniciar-mes?cerrar=${p.id}'),
           icon: const Icon(Icons.event_available),
@@ -261,6 +261,8 @@ class _PeriodActions extends ConsumerWidget {
       PopupMenuButton<String>(
         onSelected: (v) async {
           switch (v) {
+            case 'close':
+              context.push('/iniciar-mes?cerrar=${p.id}');
             case 'reopen':
             case 'start':
               await openMonth(context, ref, p);
@@ -276,6 +278,8 @@ class _PeriodActions extends ConsumerWidget {
           }
         },
         itemBuilder: (_) => [
+          if (p.status == PeriodStatus.open && compact)
+            const PopupMenuItem(value: 'close', child: Text('Cerrar mes')),
           if (p.status == PeriodStatus.closed) const PopupMenuItem(value: 'reopen', child: Text('Reabrir mes')),
           if (p.status == PeriodStatus.planned) const PopupMenuItem(value: 'start', child: Text('Abrir este mes')),
           if (p.status == PeriodStatus.open) const PopupMenuItem(value: 'postpone', child: Text('Devolver a planeado')),

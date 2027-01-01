@@ -67,32 +67,70 @@ extension FinanceColorsX on BuildContext {
 }
 
 class AppTheme {
-  static const _seed = Color(0xFF1F6F5C);
+  static const fontFamily = 'Bricolage Grotesque';
+
+  /// Tinta: textos, botones principales y lo ya pagado.
+  static const ink = Color(0xFF1D2433);
+
+  /// Ámbar: lo que falta por pagar y la acción de registrar un gasto.
+  static const amber = Color(0xFFF2A33A);
+
+  /// Verde: el dinero libre.
+  static const free = Color(0xFF35B58C);
 
   static ThemeData light() => _build(Brightness.light);
   static ThemeData dark() => _build(Brightness.dark);
 
   static ThemeData _build(Brightness brightness) {
-    final scheme = ColorScheme.fromSeed(seedColor: _seed, brightness: brightness);
     final isDark = brightness == Brightness.dark;
+    final background = isDark ? const Color(0xFF12161F) : Colors.white;
+    final onBackground = isDark ? const Color(0xFFEDF0F6) : ink;
+    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF3F5F9E), brightness: brightness).copyWith(
+      primary: isDark ? const Color(0xFFDCE3F2) : ink,
+      onPrimary: isDark ? ink : Colors.white,
+      primaryContainer: isDark ? const Color(0xFF2A3244) : const Color(0xFFE9ECF2),
+      onPrimaryContainer: onBackground,
+      secondary: amber,
+      onSecondary: ink,
+      secondaryContainer: isDark ? const Color(0xFF2A3244) : const Color(0xFFE9ECF2),
+      onSecondaryContainer: onBackground,
+      surface: background,
+      onSurface: onBackground,
+      onSurfaceVariant: isDark ? const Color(0xFFAEB7C8) : const Color(0xFF586174),
+      inverseSurface: isDark ? const Color(0xFF2A3244) : ink,
+      onInverseSurface: Colors.white,
+    );
     return ThemeData(
       useMaterial3: true,
+      fontFamily: fontFamily,
+      // El espaciado entre letras de Material está pensado para Roboto.
+      typography: Typography.material2021(
+        colorScheme: scheme,
+        englishLike: Typography.englishLike2021.apply(letterSpacingFactor: 0),
+      ),
       colorScheme: scheme,
-      scaffoldBackgroundColor: isDark ? const Color(0xFF121413) : const Color(0xFFF6F7F6),
+      scaffoldBackgroundColor: background,
       extensions: [isDark ? FinanceColors.dark : FinanceColors.light],
       cardTheme: CardThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
-        color: isDark ? const Color(0xFF1B1E1D) : Colors.white,
+        color: isDark ? const Color(0xFF1B2130) : Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
         ),
       ),
       appBarTheme: AppBarTheme(
         centerTitle: false,
         scrolledUnderElevation: 0,
-        backgroundColor: isDark ? const Color(0xFF121413) : const Color(0xFFF6F7F6),
+        backgroundColor: background,
+        titleTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 24,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.4,
+          color: onBackground,
+        ),
       ),
       inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
       listTileTheme: const ListTileThemeData(contentPadding: EdgeInsets.symmetric(horizontal: 16)),

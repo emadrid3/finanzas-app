@@ -4,48 +4,32 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/sync/github_sync_section.dart';
+import '../../../core/theme/theme_mode_controller.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/year_month.dart';
 import '../../../core/widgets/common.dart';
 import '../../budget/domain/entities.dart';
 import '../../budget/domain/period_summary.dart';
-import '../../budget/presentation/period_page.dart';
+import '../../budget/presentation/forms.dart';
+import 'envelope_grid.dart';
+import 'month_bar.dart';
+import 'next_payment.dart';
 
-/// Resumen: el mes en curso con todos sus controles.
+/// Inicio: el mes en curso de un vistazo y las acciones de todos los días (gastar de una
+/// bolsa y marcar un pago). El resto del mes está en `PeriodPage`.
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final open = ref.watch(openPeriodProvider);
+    final period = open.value;
     return Scaffold(
       appBar: AppBar(
-        title: Text(open.value?.label ?? 'Finanzas personales'),
+        title: Text(period == null ? 'Finanzas personales' : YearMonth.monthNames[period.ym.month - 1]),
         actions: [
-          if (open.value != null) ...[
-            IconButton(
-              tooltip: 'Abrir detalle',
-              icon: const Icon(Icons.open_in_full),
-              onPressed: () => context.push('/mes/${open.value!.id}'),
-            ),
-            if (MediaQuery.sizeOf(context).width < 600)
-              IconButton.filledTonal(
-                tooltip: 'Cerrar mes',
-                onPressed: () => context.push('/iniciar-mes?cerrar=${open.value!.id}'),
-                icon: const Icon(Icons.event_available),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: FilledButton.tonalIcon(
-                  onPressed: () => context.push('/iniciar-mes?cerrar=${open.value!.id}'),
-                  icon: const Icon(Icons.event_available),
-                  label: const Text('Cerrar mes'),
-                ),
-              ),
-          ],
-          const GithubSaveButton(),
-          const ThemeToggleButton(),
+          GithubSaveButton(showLabel: period != null),
+          if (period == null) const ThemeToggleButton() else _MonthMenu(period: period),
         ],
       ),
       body: Column(children: [
@@ -61,40 +45,89 @@ class DashboardPage extends ConsumerWidget {
   }
 }
 
+class _MonthMenu extends ConsumerWidget {
+  const _MonthMenu({required this.period});
+  final Period period;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = switch (ref.watch(themeModeProvider)) {
+      ThemeMode.system => 'el del sistema',
+      ThemeMode.light => 'claro',
+      ThemeMode.dark => 'oscuro',
+    };
+    return PopupMenuButton<String>(
+      tooltip: 'Más opciones',
+      onSelected: (v) => switch (v) {
+        'detail' => context.push('/mes/${period.id}'),
+        'close' => context.push('/iniciar-mes?cerrar=${period.id}'),
+        _ => ref.read(themeModeProvider.notifier).cycle(),
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: 'detail', child: Text('Ver todo el mes')),
+        const PopupMenuItem(value: 'close', child: Text('Cerrar mes')),
+        PopupMenuItem(value: 'theme', child: Text('Cambiar tema (ahora: $theme)')),
+      ],
+    );
+  }
+}
+
 class _OpenMonth extends ConsumerWidget {
   const _OpenMonth({required this.periodId});
   final int periodId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final detail = ref.watch(periodDetailProvider(periodId));
-    return AsyncBody(
-      value: detail,
-      builder: (d) {
-        if (d == null) return const SizedBox();
-        final ended = d.period.ym < YearMonth.now();
-        return PeriodContent(
-          detail: d,
-          header: ended
-              ? Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: MaterialBanner(
-                    leading: const Icon(Icons.event_busy),
-                    content: Text('${d.period.label} ya terminó. Ciérralo para archivarlo e iniciar '
-                        '${d.period.ym.next.label}.'),
-                    actions: [
-                      FilledButton(
-                        onPressed: () => context.push('/iniciar-mes?cerrar=${d.period.id}'),
-                        child: const Text('Cerrar e iniciar'),
-                      ),
-                    ],
-                  ),
-                )
-              : null,
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => AsyncBody(
+        value: ref.watch(periodDetailProvider(periodId)),
+        builder: (d) {
+          if (d == null) return const SizedBox();
+          final summary = PeriodSummary.of(d);
+          final ended = d.period.ym < YearMonth.fromDate(todayOf(ref));
+          return PageBody(maxWidth: 760, children: [
+            if (ended) _MonthEnded(period: d.period),
+            MonthBar(summary: summary),
+            const SizedBox(height: 24),
+            Text(
+              summary.envelopeStatuses.isEmpty ? 'Crea una bolsa para tus gastos' : 'Toca una bolsa para gastar',
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 10),
+            EnvelopeGrid(
+              envelopes: summary.envelopeStatuses,
+              onTap: (item) => context.push('/mes/$periodId/gastar?bolsa=${item.id}'),
+              onAdd: () => editItem(context, ref, periodId: periodId, kind: ItemKind.envelope),
+            ),
+            const SizedBox(height: 20),
+            NextPayment(detail: d),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: () => context.push('/mes/$periodId'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              child: const Text('Ver todo el mes'),
+            ),
+          ]);
+        },
+      );
+}
+
+class _MonthEnded extends StatelessWidget {
+  const _MonthEnded({required this.period});
+  final Period period;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: MaterialBanner(
+          leading: const Icon(Icons.event_busy),
+          content: Text('${period.label} ya terminó. Ciérralo para archivarlo e iniciar ${period.ym.next.label}.'),
+          actions: [
+            FilledButton(
+              onPressed: () => context.push('/iniciar-mes?cerrar=${period.id}'),
+              child: const Text('Cerrar e iniciar'),
+            ),
+          ],
+        ),
+      );
 }
 
 class _NoOpenMonth extends ConsumerWidget {
@@ -145,7 +178,7 @@ class _NoOpenMonth extends ConsumerWidget {
                 label: const Text('Iniciar mes'),
               ),
               OutlinedButton.icon(
-                onPressed: () => context.go('/planificacion'),
+                onPressed: () => context.go('/meses/planificacion'),
                 icon: const Icon(Icons.event_repeat),
                 label: const Text('Programar ingresos y gastos'),
               ),
