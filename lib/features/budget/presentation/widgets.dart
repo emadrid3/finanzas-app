@@ -281,6 +281,8 @@ class ItemRow extends ConsumerWidget {
     }
     return ListTile(
       dense: true,
+      contentPadding: const EdgeInsets.only(left: 4, right: 16),
+      horizontalTitleGap: 4,
       leading: Checkbox(
         value: item.isPaid,
         onChanged: editable ? (v) => ref.read(budgetRepositoryProvider).setItemPaid(item.id, v ?? false) : null,

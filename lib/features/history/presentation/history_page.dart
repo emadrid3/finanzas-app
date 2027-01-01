@@ -141,7 +141,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         rangeChips,
         const SectionCard(
           title: 'Mes actual',
-          child: EmptyHint('No hay un mes en curso. Inícialo desde el Resumen.'),
+          child: EmptyHint('No hay un mes en curso. Inícialo desde Inicio.'),
         ),
       ]);
     }
