@@ -121,7 +121,15 @@ class BackupService {
     if (version > _db.schemaVersion) {
       throw const FormatException('La copia se hizo con una versión más nueva de la app. Actualiza la app primero.');
     }
+    if (version < 5) _addOutsideIncome(json['tables'] as Map);
     return json;
+  }
+
+  /// Antes del esquema v5 los abonos no decían si salieron del ingreso: todos contaban.
+  static void _addOutsideIncome(Map tables) {
+    for (final m in ((tables['movements'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
+      m.putIfAbsent('outsideIncome', () => false);
+    }
   }
 
   BackupInfo inspect(Map<String, dynamic> json) {

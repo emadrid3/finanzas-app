@@ -107,4 +107,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('la fila de un gasto con abonos muestra lo que falta', (tester) async {
+    await pumpApp(tester);
+    await tester.ensureVisible(find.text('4 pagos más este mes'));
+    await tester.tap(find.text('4 pagos más este mes'));
+    await tester.pumpAndSettle();
+    expect(find.text(r'Van $ 100.000 de $ 350.000'), findsOneWidget);
+    expect(find.text(r'$ 250.000'), findsOneWidget);
+    expect(find.text(r'$ 350.000'), findsNothing);
+  });
+
+  testWidgets('un abono se puede marcar como "No sale de mi ingreso"', (tester) async {
+    final budget = await pumpApp(tester);
+    await tester.ensureVisible(find.text('4 pagos más este mes'));
+    await tester.tap(find.text('4 pagos más este mes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Registrar abono').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, '50000');
+    await tester.ensureVisible(find.text('No sale de mi ingreso'));
+    await tester.tap(find.text('No sale de mi ingreso'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Guardar'));
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect((budget.saved.single.amount, budget.saved.single.outsideIncome), (50000, true));
+  });
 }
