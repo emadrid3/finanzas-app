@@ -92,6 +92,7 @@ finanzas_app/
 │   └── data/                         # integración con SQLite en memoria + historial real
 ├── tool/
 │   ├── import_excel.py               # Excel → assets/seed/historico.json (valida totales)
+│   ├── iconos.py                     # genera los íconos de Web, iOS y Android
 │   └── vercel_install.sh
 ├── web/                              # incluye sqlite3.wasm y drift_worker.js
 ├── .github/workflows/                # CI (analyze + test) y deploy a GitHub Pages
