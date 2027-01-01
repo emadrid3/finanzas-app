@@ -144,10 +144,36 @@ class BackupService {
     );
   }
 
+  /// Tablas de [json] con la misma forma que [exportJson] en esta versión de la app: las
+  /// columnas que una copia anterior no traía quedan vacías. Sirve para comparar versiones.
+  Map<String, List<Map<String, dynamic>>> normalizedTables(Map<String, dynamic> json) {
+    final tables = (json['tables'] as Map).cast<String, dynamic>();
+    try {
+      return {
+        for (final t in _tables)
+          t.actualTableName: [
+            for (final r in ((tables[t.actualTableName] as List?) ?? const []).cast<Map<String, dynamic>>())
+              if (t != _db.settings || !isDeviceSetting(r['key'] as String))
+                (_fromJson[t]!(r) as DataClass).toJson(),
+          ],
+      };
+    } on Object {
+      throw const FormatException('La copia está dañada o incompleta; no se cambió nada.');
+    }
+  }
+
   // ---------------------------------------------------------------- importar
 
   /// Reemplaza todos los datos por los de [json] (ya validado con [decode]).
-  Future<void> importJson(Map<String, dynamic> json) async {
+  ///
+  /// [onlyIf] y [after] corren en la misma transacción: si [onlyIf] da `false` no se cambia
+  /// nada y devuelve `false`. Así una sincronización en segundo plano no borra algo que se
+  /// registró mientras descargaba.
+  Future<bool> importJson(
+    Map<String, dynamic> json, {
+    Future<bool> Function()? onlyIf,
+    Future<void> Function()? after,
+  }) async {
     final tables = (json['tables'] as Map).cast<String, dynamic>();
     // Conserva las preferencias del dispositivo.
     final keep = {
@@ -156,7 +182,8 @@ class BackupService {
     };
 
     try {
-      await _db.transaction(() async {
+      return await _db.transaction(() async {
+        if (onlyIf != null && !await onlyIf()) return false;
         // Los bolsillos referencian a su cuenta padre: se validan las llaves al final.
         await _db.customStatement('PRAGMA defer_foreign_keys = ON');
         for (final t in _tables.reversed) {
@@ -176,6 +203,8 @@ class BackupService {
         }
         // Una copia nunca debe volver a disparar la carga inicial del Excel.
         if (await _db.getSetting('seed.version') == null) await _db.setSetting('seed.version', '1');
+        await after?.call();
+        return true;
       });
     } on FormatException {
       rethrow;

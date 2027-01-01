@@ -49,7 +49,7 @@ class DashboardPage extends ConsumerWidget {
         ],
       ),
       body: Column(children: [
-        const GithubRemoteBanner(),
+        const SyncConflictBanner(),
         Expanded(
           child: AsyncBody(
             value: open,

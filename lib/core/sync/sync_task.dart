@@ -7,9 +7,9 @@ import 'package:intl/intl.dart';
 import '../router/app_router.dart';
 import 'github_sync_section.dart';
 import 'github_sync_service.dart';
-import 'sync_footer.dart';
 
-enum SyncKind { save, pull }
+/// [sync] es lo normal (en ambos sentidos); [pull] y [overwrite] resuelven un conflicto.
+enum SyncKind { sync, pull, overwrite }
 
 enum SyncPhase { running, done, conflict, error }
 
@@ -29,6 +29,8 @@ class SyncTask {
     required this.logs,
     this.message,
     this.remote,
+    this.silent = false,
+    this.offline = false,
   });
 
   final SyncKind kind;
@@ -44,10 +46,23 @@ class SyncTask {
   /// Versión de GitHub en conflicto, si la hay.
   final RemoteFile? remote;
 
+  /// Automática: no abre ventanas ni mensajes, solo se ve en la nube y el pie de página.
+  final bool silent;
+
+  /// Falló por falta de internet (se reintenta sola).
+  final bool offline;
+
   bool get running => phase == SyncPhase.running;
   int get percent => (progress * 100).floor().clamp(0, 100);
 
-  SyncTask copyWith({SyncPhase? phase, double? progress, List<SyncLog>? logs, String? message, RemoteFile? remote}) =>
+  SyncTask copyWith({
+    SyncPhase? phase,
+    double? progress,
+    List<SyncLog>? logs,
+    String? message,
+    RemoteFile? remote,
+    bool? offline,
+  }) =>
       SyncTask(
         kind: kind,
         phase: phase ?? this.phase,
@@ -55,6 +70,8 @@ class SyncTask {
         logs: logs ?? this.logs,
         message: message ?? this.message,
         remote: remote ?? this.remote,
+        silent: silent,
+        offline: offline ?? this.offline,
       );
 }
 
@@ -73,9 +90,20 @@ class SyncTaskNotifier extends Notifier<SyncTask?> {
     return null;
   }
 
-  Future<void> save({bool overwrite = false}) => _run(SyncKind.save, (progress) async {
-        final r = await ref.read(githubSyncProvider).save(overwrite: overwrite, progress: progress);
-        return r == SaveResult.saved ? 'Guardado en GitHub.' : 'No hay cambios nuevos: GitHub ya está al día.';
+  /// Guarda lo de aquí y trae lo de otros dispositivos. [silent] para la automática.
+  Future<void> sync({bool silent = false}) => _run(SyncKind.sync, silent: silent, (progress) async {
+        return switch (await ref.read(githubSyncProvider).sync(progress: progress)) {
+          SyncOutcome.unchanged => 'Todo está al día.',
+          SyncOutcome.saved => 'Guardado en GitHub.',
+          SyncOutcome.updated => 'Datos actualizados desde otro dispositivo.',
+          SyncOutcome.merged => 'Se mezclaron los cambios de tus dispositivos.',
+        };
+      });
+
+  /// Conserva lo de este dispositivo y reemplaza lo de GitHub.
+  Future<void> overwrite() => _run(SyncKind.overwrite, (progress) async {
+        await ref.read(githubSyncProvider).overwrite(progress: progress);
+        return 'Guardado en GitHub.';
       });
 
   Future<void> pull() => _run(SyncKind.pull, (progress) async {
@@ -93,9 +121,9 @@ class SyncTaskNotifier extends Notifier<SyncTask?> {
     );
   }
 
-  Future<void> _run(SyncKind kind, Future<String> Function(SyncProgress) op) {
+  Future<void> _run(SyncKind kind, Future<String> Function(SyncProgress) op, {bool silent = false}) {
     if (state?.running ?? false) return _current!;
-    state = SyncTask(kind: kind, phase: SyncPhase.running, progress: 0, logs: const []);
+    state = SyncTask(kind: kind, phase: SyncPhase.running, progress: 0, logs: const [], silent: silent);
     _target = 0;
     // Mientras un paso tarda (subir/bajar el archivo), el porcentaje avanza despacio hacia
     // el final de ese paso sin pasarlo.
@@ -111,7 +139,7 @@ class SyncTaskNotifier extends Notifier<SyncTask?> {
       } on GithubConflict catch (e) {
         _fail(SyncPhase.conflict, 'GitHub tiene otra versión', remote: e.remote);
       } on GithubException catch (e) {
-        _fail(SyncPhase.error, e.message);
+        _fail(SyncPhase.error, e.message, offline: e is GithubOffline);
       } on FormatException catch (e) {
         _fail(SyncPhase.error, e.message);
       } on Object catch (e) {
@@ -119,19 +147,18 @@ class SyncTaskNotifier extends Notifier<SyncTask?> {
       } finally {
         _creep?.cancel();
         ref.invalidate(githubStatusProvider);
-        ref.invalidate(githubRemoteNewerProvider);
-        ref.invalidate(githubVersionProvider);
       }
       _announce();
     }();
   }
 
-  void _fail(SyncPhase phase, String message, {RemoteFile? remote}) {
+  void _fail(SyncPhase phase, String message, {RemoteFile? remote, bool offline = false}) {
     final s = state!;
     state = s.copyWith(
       phase: phase,
       message: message,
       remote: remote,
+      offline: offline,
       logs: [...s.logs, SyncLog(DateTime.now(), message, isError: true)],
     );
   }
@@ -139,8 +166,8 @@ class SyncTaskNotifier extends Notifier<SyncTask?> {
   /// Si el modal está cerrado: avisa con un mensaje al terminar, o lo vuelve a abrir
   /// cuando hace falta decidir algo (conflicto) o hubo un error.
   void _announce() {
-    if (SyncProgressDialog.openCount > 0) return;
     final s = state!;
+    if (s.silent || SyncProgressDialog.openCount > 0) return;
     if (s.phase == SyncPhase.done) {
       rootMessengerKey.currentState?.showSnackBar(SnackBar(
         content: Text(s.logs.isEmpty ? s.message! : s.logs.last.text),
@@ -192,7 +219,7 @@ class _SyncProgressDialogState extends ConsumerState<SyncProgressDialog> {
     final notifier = ref.read(syncTaskProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
-    final save = task.kind == SyncKind.save;
+    final save = task.kind != SyncKind.pull;
 
     final (IconData icon, Color color, String title) = switch (task.phase) {
       SyncPhase.running => (
@@ -264,11 +291,18 @@ class _SyncProgressDialogState extends ConsumerState<SyncProgressDialog> {
         SyncPhase.done => [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Listo'))],
         SyncPhase.error => [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar')),
-            FilledButton(onPressed: save ? notifier.save : notifier.pull, child: const Text('Reintentar')),
+            FilledButton(
+              onPressed: switch (task.kind) {
+                SyncKind.sync => notifier.sync,
+                SyncKind.pull => notifier.pull,
+                SyncKind.overwrite => notifier.overwrite,
+              },
+              child: const Text('Reintentar'),
+            ),
           ],
         SyncPhase.conflict => [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-            TextButton(onPressed: () => notifier.save(overwrite: true), child: const Text('Sobrescribir GitHub')),
+            TextButton(onPressed: notifier.overwrite, child: const Text('Sobrescribir GitHub')),
             FilledButton(onPressed: notifier.pull, child: const Text('Traer de GitHub')),
           ],
       },
