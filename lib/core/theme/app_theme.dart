@@ -103,6 +103,11 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       fontFamily: fontFamily,
+      // El espaciado entre letras de Material está pensado para Roboto.
+      typography: Typography.material2021(
+        colorScheme: scheme,
+        englishLike: Typography.englishLike2021.apply(letterSpacingFactor: 0),
+      ),
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
       extensions: [isDark ? FinanceColors.dark : FinanceColors.light],

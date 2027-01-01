@@ -41,7 +41,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(budget.saved, isEmpty);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Salidas'));
+    final salidas = find.widgetWithText(ChoiceChip, 'Salidas');
+    await tester.ensureVisible(salidas);
+    await tester.pumpAndSettle();
+    await tester.tap(salidas);
     await tester.pumpAndSettle();
     await tester.tap(find.text('+20.000'));
     await tester.pumpAndSettle();
@@ -58,6 +61,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.digit5, character: '5');
     await tester.sendKeyEvent(LogicalKeyboardKey.digit7, character: '7');
     await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(budget.saved.single.amount, 5);

@@ -21,7 +21,11 @@ class PageBody extends StatelessWidget {
       children: [
         for (final c in children)
           Center(
-            child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: c),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              // Lo que no ocupa todo el ancho (títulos, filtros) va a la izquierda.
+              child: Align(alignment: Alignment.topLeft, heightFactor: 1, child: c),
+            ),
           ),
       ],
     );
