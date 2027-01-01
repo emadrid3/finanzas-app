@@ -30,10 +30,10 @@ futuros.
 | **Fechas de pago** | Cada gasto puede tener un día de pago (se repite cada mes y pasa al mes siguiente) o "Sin fecha límite". La tarjeta **Próximos pagos** cuenta los días desde hoy (reloj del dispositivo) y marca en rojo lo que vence en menos de 3 días o ya venció. |
 | **Notificaciones** | (Web) Avisa en el computador o en el iPhone los pagos pendientes que vencen en menos de 3 días o ya vencieron, con lo que falta por pagar ("Tc vence mañana · Faltan $250.000"). Una vez por pago y por día; se revisa al abrir la app, al volver a ella y al cambiar el día. Se activa en **Cuentas → Notificaciones de pagos**, que también tiene "Enviar notificación de prueba". En iPhone solo funciona con la app abierta desde el ícono de la pantalla de inicio (iOS 16.4+). **Con la app cerrada**: cada mañana (7:00 a. m. Colombia) GitHub Actions revisa el `datos.json` guardado en el repositorio privado y envía los avisos por Web Push a los dispositivos activados (ver *Avisos con la app cerrada*). |
 | **Meses** | Tabla con una línea por mes: estado (en curso / planeado / cerrado), ingresos, comprometido, disponible y por pagar. Permite cerrar, reabrir, abrir un mes planeado o devolver el mes en curso a planeado, sin borrar nada. Si ya hay un mes en curso, pregunta si cerrarlo o devolverlo a planeado. |
-| **Guardar en GitHub** | Conecta un repositorio **privado** con un token de acceso; cada "Guardar" hace un commit de `datos.json` con todos los datos. "Traer de GitHub" los descarga en otro dispositivo. Detecta versiones guardadas desde otro dispositivo y nunca las pisa sin preguntar; el historial de commits sirve para volver a cualquier versión. |
+| **Guardar en GitHub** | Conecta un repositorio **privado** con un token de acceso y cada cambio se guarda **solo**, unos segundos después, como un commit de `datos.json`. Lo que cambies en un dispositivo aparece en los demás al abrir la app, al volver a ella o en máximo 5 minutos. Si dos dispositivos cambian a la vez se mezclan los cambios de ambos; sin internet, se guarda cuando vuelva. El historial de commits sirve para volver a cualquier versión. |
 | **Varias pestañas (Web)** | Todas las pestañas comparten la misma base. Si una pestaña tiene una versión anterior abierta, la nueva lo detecta y muestra un aviso para cerrarla y recargar (en vez de fallar al guardar); si la base quedó a medio actualizar, una pantalla explica qué hacer. |
-| **Avance al guardar/traer** | Guardar o traer de GitHub abre un modal con el porcentaje y un cuadro pequeño de registros (qué se está leyendo, subiendo o descargando). Se puede cerrar con "Seguir en segundo plano": la operación continúa y el avance se ve en el botón de la nube y en el pie de página; al terminar avisa, y si hay un conflicto o un error el modal vuelve a abrirse. |
-| **Pie de página de versión** | Siempre visible abajo, en todas las pestañas: **Versión 1.N** de tus datos en GitHub (N = número de guardados) con su fecha ("hoy 18:45"), cuándo guardó **este** dispositivo por última vez, y un aviso si aquí hay una versión más vieja o cambios sin guardar. Se actualiza al guardar/traer, al volver a la app y cada 5 minutos. |
+| **Avance al guardar/traer** | El guardado automático es silencioso: se ve en la nube de arriba y en el pie de página. Solo se abre una ventana, con el avance y sus registros, si tú pides traer o sobrescribir datos, o si hay que decidir algo. |
+| **Pie de página de versión** | Siempre visible abajo: si todo está guardado ("Guardado hoy 18:45"), si hay cambios por guardar o si algo falló (se toca para ver el detalle), y la **Versión 1.N** de tus datos (N = número de guardados). |
 | **Copia de seguridad** | Exporta todos los datos a un archivo `.json` y lo restaura en el mismo u otro dispositivo (computador → celular). Muestra la fecha de la última copia y avisa si pasó más de un mes. La restauración es atómica: un archivo dañado no cambia nada. |
 | **Cuentas y bolsillos** | Cuentas y bolsillos anidados (`Bancolombia › Gasolina`). Vista **¿Dónde está el dinero?**: saldo de bolsas, pagos pendientes y dinero libre por cuenta. |
 | **Planificación** | Reglas recurrentes: "Sueldo base $3.000.000 por 3 meses", "Crédito de estudio indefinido", "Computador cuota 12 de 24" (termina sola). Genera meses planeados y permite crear reglas desde el último mes o desde la plantilla *Gastos Minimo Mes*. |
@@ -163,7 +163,7 @@ sobre OPFS/IndexedDB del navegador).
 
 Los datos son locales a cada dispositivo/navegador. Para tenerlos en todos lados:
 
-- **Cuentas → Guardar en GitHub** (recomendado): un commit por guardado en un repositorio privado.
+- **Cuentas → Guardar en GitHub** (recomendado): se guarda y se sincroniza solo, en un repositorio privado.
 - **Cuentas → Copia de seguridad**: exportar / importar un archivo `.json`.
 
 ### Guardar en GitHub
@@ -173,8 +173,21 @@ Los datos son locales a cada dispositivo/navegador. Para tenerlos en todos lados
    *Repository access → Only select repositories →* `finanzas-datos`;
    *Permissions → Contents: Read and write*. Ponle fecha de expiración.
 3. En la app: **Cuentas → Conectar repositorio** → `usuario/finanzas-datos` + el token.
-4. Usa **Guardar en GitHub** (o el ícono de nube en Resumen; un punto indica cambios sin guardar).
-   En otro dispositivo, conecta el mismo repositorio y elige **Traer de GitHub**.
+4. Listo: desde ahí se guarda solo. En otro dispositivo, conecta el mismo repositorio y elige
+   **Traer de GitHub** la primera vez. Tocar la nube de Resumen sincroniza de inmediato.
+
+#### Cómo funciona
+
+| Archivo (`lib/core/sync/`) | Responsabilidad |
+|---|---|
+| `auto_sync.dart` | **Cuándo**: 4 s después del último cambio, al abrir, volver o salir de la app, cada 5 min, y cada 30 s si falta internet. |
+| `github_sync_service.dart` | **Cómo**: compara versiones por su `sha`, guarda, trae o mezcla. Solo descarga los datos si otro dispositivo los cambió. |
+| `merge.dart` | **Mezcla de tres vías** contra la última versión en común, que se pide al historial de GitHub. |
+
+Reglas de la mezcla: lo que cambió un solo lado se conserva, campo por campo; si ambos cambiaron
+el mismo campo, gana el dispositivo que está guardando; si uno borró algo que el otro modificó, se
+conserva. Los ids son autoincrementales, así que las filas nuevas que coinciden en id se renumeran
+junto con lo que apunta a ellas.
 
 El token se guarda solo en ese dispositivo (nunca en el código, en `datos.json` ni en las copias de
 seguridad). Las llamadas van directo del navegador a `api.github.com`; no hay servidor intermedio.
@@ -188,7 +201,7 @@ Funcionan sin servidor propio, con GitHub Actions en el repositorio **privado** 
 3. La clave privada VAPID vive solo como secreto `VAPID_PRIVATE_KEY` de ese repo; la pública está en `lib/core/notifications/push_config.dart`.
 4. Prueba manual: en GitHub, *Actions → Avisos de pagos → Run workflow* (con "prueba" marcado envía una notificación de ejemplo a todos los dispositivos).
 
-Los avisos usan lo **último guardado en GitHub**: después de marcar pagos o abonos, guarda (la app lo recuerda si hay cambios sin guardar). En iPhone requiere iOS 16.4+ y la app abierta desde el ícono de la pantalla de inicio.
+Los avisos usan lo **último guardado en GitHub**: con el guardado automático basta con que la app haya tenido internet después de marcar el pago. En iPhone requiere iOS 16.4+ y la app abierta desde el ícono de la pantalla de inicio.
 
 ## Ramas y pull requests
 

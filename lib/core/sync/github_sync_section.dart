@@ -4,7 +4,6 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
 import '../backup/backup_section.dart';
-import '../backup/backup_service.dart';
 import '../di/providers.dart';
 import '../widgets/common.dart';
 import 'github_sync_service.dart';
@@ -24,36 +23,7 @@ final githubStatusProvider = FutureProvider<LocalSyncStatus>((ref) async {
   return ref.watch(githubSyncProvider).localStatus();
 });
 
-/// `true` si en GitHub hay una versión guardada desde otro dispositivo.
-final githubRemoteNewerProvider = FutureProvider<bool>((ref) async {
-  final status = await ref.watch(githubStatusProvider.selectAsync((s) => s.config?.repo));
-  if (status == null) return false;
-  try {
-    return await ref.read(githubSyncProvider).remoteIsNewer();
-  } on Object {
-    return false; // Sin internet: no molestar.
-  }
-});
-
 String _date(DateTime d) => DateFormat.yMMMMd('es').add_jm().format(d.toLocal());
-
-String _remoteSummary(BackupInfo info) => [
-      if (info.exportedAt != null) 'guardada el ${_date(info.exportedAt!)}',
-      '${info.months} meses',
-    ].join(' · ');
-
-void _refresh(WidgetRef ref) {
-  ref.invalidate(githubStatusProvider);
-  ref.invalidate(githubRemoteNewerProvider);
-}
-
-/// Guarda en GitHub (un commit) mostrando el avance en un modal que se puede cerrar.
-/// Si GitHub tiene una versión de otro dispositivo, el modal pregunta qué hacer.
-Future<void> githubSave(BuildContext context, WidgetRef ref) {
-  final done = ref.read(syncTaskProvider.notifier).save();
-  showSyncProgress();
-  return done;
-}
 
 /// Reemplaza los datos de este dispositivo por los de GitHub (con el mismo modal).
 Future<void> githubPull(BuildContext context, WidgetRef ref, {bool confirmed = false}) async {
@@ -134,36 +104,17 @@ class _GithubSyncSectionState extends ConsumerState<GithubSyncSection> {
 
     await _wrap(() async {
       final sync = ref.read(githubSyncProvider);
-      final RemoteFile? remote;
       try {
-        remote = await sync.connect(repo: repo.text, token: token.text);
+        await sync.connect(repo: repo.text, token: token.text);
       } on GithubException catch (e) {
         if (mounted) showMessage(context, e.message);
         return;
       } finally {
-        _refresh(ref);
+        ref.invalidate(githubStatusProvider);
       }
-      if (!mounted) return;
-      final cfg = await sync.config();
-      if (!mounted) return;
-      if (remote == null) {
-        final save = await confirm(
-          context,
-          'Conectado a ${cfg!.repo}',
-          'El repositorio aún no tiene datos. ¿Guardar ahora lo que hay en este dispositivo?',
-          action: 'Guardar ahora',
-        );
-        if (save && mounted) await githubSave(context, ref);
-      } else {
-        final pull = await confirm(
-          context,
-          'Ya hay datos en GitHub',
-          'Encontré una versión ${_remoteSummary(remote.info)}. '
-              '¿Traerla a este dispositivo? (Reemplaza lo que haya aquí.)',
-          action: 'Traer',
-        );
-        if (pull && mounted) await githubPull(context, ref, confirmed: true);
-      }
+      // Sube lo de aquí si el repositorio está vacío. Si ya tiene otros datos, no mezcla
+      // nada: abre la ventana para elegir con cuáles seguir.
+      await ref.read(syncTaskProvider.notifier).sync();
     });
   }
 
@@ -176,13 +127,13 @@ class _GithubSyncSectionState extends ConsumerState<GithubSyncSection> {
     );
     if (!ok) return;
     await ref.read(githubSyncProvider).disconnect();
-    _refresh(ref);
+    ref.invalidate(syncTaskProvider); // sin avisos de la conexión anterior
+    ref.invalidate(githubStatusProvider);
   }
 
   @override
   Widget build(BuildContext context) {
     final status = ref.watch(githubStatusProvider).value;
-    final remoteNewer = ref.watch(githubRemoteNewerProvider).value ?? false;
     final scheme = Theme.of(context).colorScheme;
     final cfg = status?.config;
     final task = ref.watch(syncTaskProvider);
@@ -193,12 +144,12 @@ class _GithubSyncSectionState extends ConsumerState<GithubSyncSection> {
       state = const Text('No conectado. Guarda tus datos en un repositorio privado de GitHub y '
           'úsalos desde cualquier dispositivo.');
     } else {
-      final (icon, color, text) = remoteNewer
-          ? (Icons.cloud_download_outlined, scheme.tertiary, 'GitHub tiene una versión más nueva (de otro dispositivo).')
+      final (icon, color, text) = task?.phase == SyncPhase.error
+          ? (Icons.cloud_off_outlined, scheme.error, task!.message!)
           : status!.syncedAt == null
               ? (Icons.cloud_off_outlined, scheme.error, 'Aún no has guardado ni traído datos.')
               : status.hasLocalChanges
-                  ? (Icons.cloud_upload_outlined, scheme.error, 'Tienes cambios sin guardar en GitHub.')
+                  ? (Icons.cloud_upload_outlined, scheme.onSurfaceVariant, 'Hay cambios por guardar.')
                   : (Icons.cloud_done_outlined, scheme.primary, 'Todo guardado en GitHub.');
       state = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -223,7 +174,7 @@ class _GithubSyncSectionState extends ConsumerState<GithubSyncSection> {
 
     return SectionCard(
       title: 'Guardar en GitHub',
-      subtitle: 'Cada vez que guardas se hace un commit con tus datos en tu repositorio privado.',
+      subtitle: 'Cada cambio se guarda solo en tu repositorio privado y aparece en tus otros dispositivos.',
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -238,9 +189,9 @@ class _GithubSyncSectionState extends ConsumerState<GithubSyncSection> {
               )
             else ...[
               FilledButton.icon(
-                onPressed: busy ? null : () => githubSave(context, ref),
-                icon: const Icon(Icons.cloud_upload_outlined),
-                label: const Text('Guardar en GitHub'),
+                onPressed: busy ? null : ref.read(syncTaskProvider.notifier).sync,
+                icon: const Icon(Icons.sync),
+                label: const Text('Sincronizar ahora'),
               ),
               OutlinedButton.icon(
                 onPressed: busy ? null : () => githubPull(context, ref),
@@ -276,8 +227,8 @@ class _GithubSyncSectionState extends ConsumerState<GithubSyncSection> {
   }
 }
 
-/// Botón de la barra superior: guarda en GitHub con un toque. Un punto avisa si hay
-/// cambios sin guardar. No aparece si GitHub no está conectado.
+/// Nube de la barra superior: muestra si todo está guardado y, al tocarla, sincroniza de
+/// una vez. Un punto avisa si hay cambios por guardar. No aparece si GitHub no está conectado.
 class GithubSaveButton extends ConsumerStatefulWidget {
   const GithubSaveButton({super.key});
 
@@ -293,45 +244,44 @@ class _GithubSaveButtonState extends ConsumerState<GithubSaveButton> {
     if (status == null || !status.connected) return const SizedBox.shrink();
     if (task?.running ?? false) {
       return IconButton(
-        tooltip: '${task!.kind == SyncKind.save ? 'Guardando' : 'Trayendo'}: ${task.percent} % (ver avance)',
+        tooltip: task!.silent ? 'Sincronizando…' : 'Sincronizando: ${task.percent} % (ver avance)',
         onPressed: showSyncProgress,
         icon: SizedBox(
           width: 26,
           height: 26,
           child: Stack(alignment: Alignment.center, children: [
-            CircularProgressIndicator(strokeWidth: 2.5, value: task.progress),
-            Text('${task.percent}', style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600)),
+            CircularProgressIndicator(strokeWidth: 2.5, value: task.silent ? null : task.progress),
+            if (!task.silent) Text('${task.percent}', style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600)),
           ]),
         ),
       );
     }
     final pending = status.hasLocalChanges || status.syncedAt == null;
     return IconButton(
-      tooltip: pending ? 'Guardar en GitHub (hay cambios sin guardar)' : 'Todo guardado en GitHub',
+      tooltip: pending ? 'Hay cambios por guardar (toca para guardar ya)' : 'Todo guardado en GitHub',
       icon: Badge(
         isLabelVisible: pending,
         smallSize: 8,
         child: Icon(pending ? Icons.cloud_upload_outlined : Icons.cloud_done_outlined),
       ),
-      onPressed: () => githubSave(context, ref),
+      onPressed: ref.read(syncTaskProvider.notifier).sync,
     );
   }
 }
 
-/// Aviso cuando en GitHub hay datos más nuevos (guardados desde otro dispositivo).
-class GithubRemoteBanner extends ConsumerWidget {
-  const GithubRemoteBanner({super.key});
+/// Aviso cuando este dispositivo y GitHub tienen datos distintos sin una versión en común:
+/// la app no puede mezclarlos y hay que elegir con cuáles seguir.
+class SyncConflictBanner extends ConsumerWidget {
+  const SyncConflictBanner({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!(ref.watch(githubRemoteNewerProvider).value ?? false)) return const SizedBox.shrink();
-    return MaterialBanner(
-      leading: const Icon(Icons.cloud_download_outlined),
-      content: const Text('Hay datos más nuevos en GitHub, guardados desde otro dispositivo.'),
-      actions: [
-        TextButton(onPressed: () => ref.invalidate(githubRemoteNewerProvider), child: const Text('Revisar de nuevo')),
-        FilledButton(onPressed: () => githubPull(context, ref), child: const Text('Traer de GitHub')),
-      ],
+    final conflict = ref.watch(syncTaskProvider.select((t) => t?.phase == SyncPhase.conflict));
+    if (!conflict) return const SizedBox.shrink();
+    return const MaterialBanner(
+      leading: Icon(Icons.sync_problem),
+      content: Text('GitHub tiene otros datos. Elige con cuáles seguir; mientras tanto no se guarda nada allá.'),
+      actions: [FilledButton(onPressed: showSyncProgress, child: Text('Elegir'))],
     );
   }
 }
