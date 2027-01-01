@@ -53,6 +53,7 @@ void main() {
     await v2.customStatement('ALTER TABLE budget_items DROP COLUMN due_day');
     await v2.customStatement('ALTER TABLE budget_items DROP COLUMN settled_from_amount');
     await v2.customStatement('ALTER TABLE recurring_rules DROP COLUMN due_day');
+    await v2.customStatement('ALTER TABLE movements DROP COLUMN outside_income');
     await v2.customStatement('PRAGMA user_version = 2');
     final before = (await v2.select(v2.budgetItems).get()).length;
     await v2.close();
@@ -71,6 +72,7 @@ void main() {
     final v3 = AppDatabase(NativeDatabase(file));
     await SeedLoader(v3).importJson(sampleSeed());
     await v3.customStatement('ALTER TABLE budget_items DROP COLUMN settled_from_amount');
+    await v3.customStatement('ALTER TABLE movements DROP COLUMN outside_income');
     await v3.customStatement('PRAGMA user_version = 3');
     final before = (await v3.select(v3.budgetItems).get()).length;
     await v3.close();

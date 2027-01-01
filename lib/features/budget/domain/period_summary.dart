@@ -20,6 +20,9 @@ class EnvelopeStatus {
 ///     Restante = Ingresos − (Gastos fijos + Otros gastos + Ahorros)
 ///
 /// a la que se suman las bolsas de gasto (su tope cuenta como dinero comprometido).
+///
+/// De cada gasto solo cuenta lo que sale del ingreso del mes: los abonos hechos con otra
+/// plata ([Movement.outsideIncome]) no comprometen nada.
 class PeriodSummary {
   PeriodSummary._({
     required this.income,
@@ -37,8 +40,9 @@ class PeriodSummary {
   });
 
   factory PeriodSummary.of(PeriodDetail d) {
+    int fromIncome(BudgetItem i) => i.plannedAmount - d.outsideIncomeOf(i);
     int sumKind(ItemKind kind) =>
-        d.items.where((i) => i.kind == kind && i.countsInTotal).fold(0, (s, i) => s + i.plannedAmount);
+        d.items.where((i) => i.kind == kind && i.countsInTotal).fold(0, (s, i) => s + fromIncome(i));
 
     final spentByItem = <int, int>{};
     for (final m in d.movements) {
@@ -68,8 +72,8 @@ class PeriodSummary {
       envelopeStatuses: envelopes,
       fortnight1: splitSum(1),
       fortnight2: splitSum(2),
-      payableTotal: payable.fold(0, (s, i) => s + i.plannedAmount) + envelopeTotal,
-      paidTotal: payable.fold(0, (s, i) => s + d.paidOf(i)) + envelopePaid,
+      payableTotal: payable.fold(0, (s, i) => s + fromIncome(i)) + envelopeTotal,
+      paidTotal: payable.fold(0, (s, i) => s + d.paidOf(i) - d.outsideIncomeOf(i)) + envelopePaid,
       payableCount: payable.length + envelopes.length,
       // Una bolsa cuenta como "pagada" cuando ya se consumió completa.
       paidCount: paid.length + envelopes.where((e) => e.remaining <= 0 && e.budget > 0).length,

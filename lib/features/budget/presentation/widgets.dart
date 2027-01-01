@@ -224,10 +224,14 @@ class ItemRow extends ConsumerWidget {
     this.accounts = const [],
     this.period,
     this.abonado = 0,
+    this.outsideIncome = 0,
   });
 
   /// Suma de los abonos (pagos parciales) registrados a este gasto.
   final int abonado;
+
+  /// Parte de los abonos que no salió del ingreso del mes.
+  final int outsideIncome;
 
   final BudgetItem item;
   final bool editable;
@@ -242,43 +246,58 @@ class ItemRow extends ConsumerWidget {
     final p = period;
     final due = p == null || p.status == PeriodStatus.closed ? null : DueInfo.of(item, p, todayOf(ref));
     final remaining = item.isPaid ? 0 : (item.plannedAmount - abonado).clamp(0, item.plannedAmount);
+    final partial = !item.isPaid && abonado > 0 && remaining > 0;
+    final t = Theme.of(context).textTheme;
+    final urgent = due?.isUrgent ?? false;
     final details = [
-      if (!item.isPaid && abonado > 0) 'Abonado ${formatMoney(abonado)} · faltan ${formatMoney(remaining)}',
       if (item.isPercentOfIncome) '${formatPercent(item.percentOfIncome!)} de los ingresos',
       ?installmentText(item, p),
       if (item.accountId != null) accounts.displayName(item.accountId),
       if (!item.countsInTotal) 'No sumado en el Excel',
       if (item.ruleId != null) 'Programado',
     ].join(' · ');
-    final Widget? subtitle;
-    if (due == null) {
-      subtitle = details.isEmpty ? null : Text(details);
-    } else {
-      final urgent = due.isUrgent;
-      final color = urgent ? scheme.error : null;
-      subtitle = Text.rich(TextSpan(children: [
-        WidgetSpan(
-          alignment: PlaceholderAlignment.middle,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: Icon(
-              due.state == DueState.paid
-                  ? Icons.event_available
-                  : urgent
-                      ? Icons.error_outline
-                      : Icons.event_outlined,
-              size: 14,
-              color: color ?? scheme.onSurfaceVariant,
+    // Una línea por idea: cuándo vence, cuánto va abonado y el resto.
+    final lines = [
+      if (due != null)
+        Text.rich(
+          TextSpan(children: [
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Icon(
+                  due.state == DueState.paid
+                      ? Icons.event_available
+                      : urgent
+                          ? Icons.error_outline
+                          : Icons.event_outlined,
+                  size: 14,
+                  color: urgent ? scheme.error : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            TextSpan(text: due.label),
+          ]),
+          style: urgent ? TextStyle(color: scheme.error, fontWeight: FontWeight.w600) : null,
+        ),
+      if (partial) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              minHeight: 6,
+              value: abonado / item.plannedAmount,
+              color: context.financeColors.good,
+              backgroundColor: scheme.surfaceContainerHighest,
             ),
           ),
         ),
-        TextSpan(
-          text: due.label,
-          style: TextStyle(color: color, fontWeight: urgent ? FontWeight.w600 : null),
-        ),
-        if (details.isNotEmpty) TextSpan(text: ' · $details'),
-      ]));
-    }
+        Text('Abonado ${formatMoney(abonado)} de ${formatMoney(item.plannedAmount)}'),
+      ],
+      if (outsideIncome > 0) Text('${formatMoney(outsideIncome)} no salen de tu ingreso'),
+      if (details.isNotEmpty) Text(details),
+    ];
     return ListTile(
       dense: true,
       contentPadding: const EdgeInsets.only(left: 4, right: 16),
@@ -294,7 +313,9 @@ class ItemRow extends ConsumerWidget {
           color: item.isPaid ? scheme.onSurfaceVariant : null,
         ),
       ),
-      subtitle: subtitle,
+      subtitle: lines.isEmpty
+          ? null
+          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: lines),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         if (editable && !item.isPaid && item.plannedAmount > 0 && p != null)
           IconButton(
@@ -303,10 +324,14 @@ class ItemRow extends ConsumerWidget {
             icon: const Icon(Icons.add_card_outlined, size: 20),
             onPressed: () => registerPayment(context, ref, item: item, defaultDate: defaultDateIn(p)),
           ),
-        MoneyText(
-          item.plannedAmount,
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: due?.isUrgent ?? false ? scheme.error : null),
-        ),
+        // Lo que falta: baja con cada abono. Al quedar pagado muestra el valor completo.
+        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+          if (partial) Text('Faltan', style: t.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+          MoneyText(
+            item.isPaid ? item.plannedAmount : remaining,
+            style: t.bodyLarge?.copyWith(color: urgent ? scheme.error : null),
+          ),
+        ]),
       ]),
       onTap: editable ? () => editItem(context, ref, periodId: item.periodId, item: item) : null,
     );

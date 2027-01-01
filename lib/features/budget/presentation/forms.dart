@@ -325,6 +325,17 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
   late DateTime _date = widget.movement?.date ?? widget.defaultDate;
   late int? _account = widget.movement?.accountId ?? widget.envelope.accountId;
 
+  /// Un abono nuevo arranca igual que el último de este gasto: suelen venir del mismo lado.
+  late bool _outsideIncome = widget.movement?.outsideIncome ??
+      (widget.payment &&
+          (ref
+                  .read(periodDetailProvider(widget.envelope.periodId))
+                  .value
+                  ?.movementsOf(widget.envelope.id)
+                  .firstOrNull
+                  ?.outsideIncome ??
+              false));
+
   Future<void> _pickDate() async {
     final d = await showDatePicker(
       context: context,
@@ -344,6 +355,7 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
           amount: parseMoney(_amount.text)!,
           accountId: _account,
           note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+          outsideIncome: widget.payment && _outsideIncome,
         ));
     if (mounted) Navigator.pop(context);
   }
@@ -378,6 +390,15 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
           label: widget.payment ? 'Valor del abono' : 'Valor consumido',
           autofocus: widget.movement == null,
         ),
+        if (widget.payment)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('No sale de mi ingreso'),
+            subtitle: const Text('Lo puso otra persona o salió de otra plata. Baja la deuda, '
+                'pero no descuenta de tu Disponible.'),
+            value: _outsideIncome,
+            onChanged: (v) => setState(() => _outsideIncome = v),
+          ),
         const SizedBox(height: 12),
         InkWell(
           onTap: _pickDate,
@@ -629,7 +650,11 @@ class _PaymentsList extends ConsumerWidget {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.payments_outlined, size: 20),
             title: Text(formatMoney(m.amount)),
-            subtitle: Text([DateFormat.yMMMMd('es').format(m.date), ?m.note].join(' · ')),
+            subtitle: Text([
+              DateFormat.yMMMMd('es').format(m.date),
+              if (m.outsideIncome) 'no sale de tu ingreso',
+              ?m.note,
+            ].join(' · ')),
             trailing: const Icon(Icons.edit_outlined, size: 18),
             onTap: () => registerPayment(context, ref, item: current, defaultDate: m.date, movement: m),
           ),
