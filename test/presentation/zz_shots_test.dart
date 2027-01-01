@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 
 import 'package:finanzas_personales/core/router/app_router.dart';
 import 'package:finanzas_personales/features/budget/domain/entities.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
